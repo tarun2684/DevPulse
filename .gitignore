@@ -22,3 +22,12 @@ Thumbs.db
 # Test/build artifacts
 *.tsbuildinfo
 .vitest-cache/
+
+# Project planning, prompts, and agent files
+memory/
+S*_prompt.txt
+DevPulse_Backend_Plan.md
+DevPulse_Backend_Rules.md
+DevPulse_Complete_Spec.md
+DevPulse_How_To_Run_Sprint.md
+DevPulse_Sprint_Plan.md
