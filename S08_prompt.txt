@@ -1,0 +1,184 @@
+Module 8 — Anomaly Detection
+check, analysis and develop full flow of 8.5 Anomaly Notification
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+routing engine — applied AFTER an anomaly row is inserted by 8.1 / 8.2 / 8.3 / 8.4.
+three severity tiers:
+  CRITICAL — immediate notification fan-out. write a notification row per recipient
+    (admin + manager users in the workspace) with channel routing per Module 10
+    notification_preferences. examples: force_push to protected branch (8.2),
+    pr_merged_without_review (8.3, since it's in default immediate_alert_types).
+    immediate notifications BYPASS quiet hours per Module 10 rules. delivered via
+    email + in-app (per recipient preference defaults).
+  WARNING — queued for the next Module 5.2 daily report risk_flags section. NOT
+    immediately notified individually. report composer reads from anomalies table
+    WHERE severity='warning' AND detected_at >= prior_day_start AND acknowledged=false.
+    examples: inactivity (8.1), large_diff (8.2), pr_stale (8.3), pr_complex (8.3),
+    project anomalies (8.4).
+  INFO — anomaly log only, no notification, no daily report inclusion. queryable via
+    the anomaly log endpoint. examples: outside_hours (8.2), revert_commit (8.2),
+    pr_closed_no_merge (8.3), pr_merge_conflict_detected (8.3).
+workspace admin can customize anomaly_rules.immediate_alert_types to promote additional
+warning-tier types to immediate routing (PRD explicit). endpoints:
+  GET /api/v1/anomalies?from=&to=&severity=&type=&subject_type=&acknowledged= —
+    paginated list. consent guard applied to subject_type='developer' rows (admin +
+    manager only see anomalies for consented developers as named; non-consented appear
+    anonymized in the response). RBAC: admin + manager.
+  GET /api/v1/anomalies/:id — full detail; same consent rules apply.
+  POST /api/v1/anomalies/:id/acknowledge — sets acknowledged=true, acknowledged_by_user_id,
+    acknowledged_at. writes audit log entry. RBAC: admin + manager.
+  GET /api/v1/workspaces/:id/anomaly-rules — read current thresholds. RBAC: admin only.
+  PATCH /api/v1/workspaces/:id/anomaly-rules — update inactivity_days (1-7),
+    pr_stale_hours (24-168), large_diff_multiplier (3.0-50.0), immediate_alert_types
+    (subset of valid anomaly type strings). Zod validates ranges. writes audit log entry
+    inside the same transaction as the update. RBAC: admin only.
+acknowledgment-based deduplication: do not include acknowledged anomalies in subsequent
+daily reports. add release-blocking consent matrix rows for the GET /anomalies listing
+projection across the 5 consent states.
+
+
+Module 8 — Anomaly Detection
+check, analysis and develop full flow of 8.1 Inactivity Detection
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+implement anomaly.inactivity as a BullMQ daily job per workspace, scheduled in workspace
+timezone (luxon / date-fns-tz). also create anomaly_rules table with workspace_id PK,
+inactivity_days (default 2 — configurable threshold), pr_stale_hours (default 72),
+large_diff_multiplier (default 10.0), immediate_alert_types (TEXT[] default
+{force_push, pr_merged_no_review}), updated_at. flag a developer with zero commits for
+inactivity_days consecutive working days. SUPPRESSION RULES — all must be checked
+before flagging:
+  developer has any PR / review / comment activity that day (still active, suppress)
+  declared holiday in holiday_calendar for the workspace (suppress)
+  developer has a leave_entry covering the day (suppress)
+  the day is not a workspace working day (working_days from Module 1.9)
+when flagging, write an anomalies row: workspace_id, type='inactivity', severity='warning',
+subject_type='developer', subject_id=membership_id, detail JSONB with consecutive_days
+and last_active_date, detected_at=now(). apply ConsentGuard.assertCanView with
+scope='metrics' before any downstream notification: with consent the flag carries the
+developer's name; without consent the routing into the daily report risk_flags section
+in Module 5.2 anonymizes as "a team member". the anomaly row itself is always stored
+with subject_id — consent only governs surfacing, not storage. RBAC: admin + manager
+can list/acknowledge; developer can only see anomalies about themselves via Module 9.
+
+
+Module 8 — Anomaly Detection
+check, analysis and develop full flow of 8.4 Project Anomalies
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+implement three project-level anomaly checks as anomaly.project_scan daily BullMQ job
+per workspace (workspace timezone):
+  project_inactivity — zero commits for 3+ consecutive working days on a project where
+    project.status='active'. honor holidays and the workspace working_days. severity=
+    'warning'. one row per project per detection event; deduplicate so a continuously
+    inactive project does not produce one row per day (use ON CONFLICT (workspace_id,
+    type, subject_type, subject_id) DO UPDATE SET detail = ...).
+  concentration_risk — single developer contributing more than 80% of commits in a 7-day
+    window on a project with at least 5 total commits in that window. severity=
+    'warning'. detail captures the concentrated developer's membership_id and the
+    percentage. apply consent guard for downstream surfacing: with consent name the
+    developer ("Developer X concentrated 87% of commits on Project Y"), without consent
+    anonymize ("one developer concentrated 87% of commits on Project Y" per PRD 4.4
+    naming pattern).
+  contributor_drop — active_contributors count for the project dropped 50%+ vs the
+    prior 7-day window. severity='warning'. subject_type='project', no individual
+    naming.
+all project anomalies are subject_type='project', subject_id=project_id. surfaced in
+Module 5.2 daily report's risk_flags section (manager + admin view). RBAC: admin +
+manager can list/acknowledge.
+
+
+Module 8 — Anomaly Detection
+check, analysis and develop full flow of 8.3 PR Anomalies
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+implement five PR anomaly checks. timing varies by check:
+  pr_stale — anomaly.pr_stale BullMQ hourly job scanning pull_requests where state='open'
+    AND opened_at < now() - INTERVAL anomaly_rules.pr_stale_hours (default 72h) AND no
+    review_count for the PR. severity='warning'. one row per stale PR (deduplicate by
+    (pr_id, type) so a PR that remains stale across hours does not produce repeated
+    rows — use INSERT ... ON CONFLICT). routes to Module 5.2 daily report risk_flags
+    and to a per-author in-app notification (consent-redacted).
+  pr_complex — PR with 10+ review cycles (count of pr_reviews rows for the PR).
+    severity='warning'. detected at the pr_review insertion path in Module 2.5 once the
+    count crosses the threshold. detail captures cycle count.
+  pr_merged_without_review — PR transitions to state='merged' AND pr.reviewed=false
+    AND no pr_reviews rows. severity='warning'. detected at PR merge event in Module
+    2.5. listed in anomaly_rules.immediate_alert_types so it triggers an IMMEDIATE
+    notification to admin and manager per 8.5 (not the daily report).
+  pr_closed_no_merge — PR transitions to state='closed' (not merged) after 5+ days
+    open (closed_at - opened_at > 5 days). severity='info'. detected at close event.
+  pr_merge_conflict_detected — captured at the webhook layer when push event reports
+    merge conflict. severity='info'. project-level flag (subject_type='project',
+    subject_id=project_id), not developer-level. no consent guard needed since it does
+    not name a developer.
+all per-PR anomalies (stale / complex / merged-without-review / closed-no-merge) use
+subject_type='pull_request', subject_id=pr_id, detail JSONB includes author
+membership_id for downstream consent lookup. apply ConsentGuard before surfacing
+author names in any downstream notification.
+
+
+
+Module 8 — Anomaly Detection
+check, analysis and develop full flow of 8.2 Unusual Activity Detection
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+implement five per-commit unusual activity checks, triggered as the commit lands in
+Module 2.5 normalization (NOT as a separate periodic scan — these are point-in-time
+checks at ingestion):
+  large_diff — commit diff (lines_added + lines_removed) exceeds large_diff_multiplier
+    (default 10x) times the developer's 30-day rolling average from dev_daily_aggregates.
+    severity='warning'. detail captures diff_size and the developer's 30-day baseline.
+  force_push — already flagged at the webhook layer in Module 2.2 as is_force_push;
+    here in 8.2 elevate to a CRITICAL anomaly when target branch is main / master /
+    release / a protected branch pattern. severity='critical'. routes through immediate
+    notification per 8.5.
+  outside_hours — commit timestamp falls outside the developer's established working
+    hours (derive from dev_daily_aggregates active_working_window p10 / p90 over the
+    prior 30 days). severity='info'. NEVER promote outside-hours into a punitive flag
+    — this is signal for the developer themselves and a gentle nudge per PRD tone
+    rules. consent governs naming in any downstream surface.
+  file_deletion_spike — commit deletes more files than the developer's 30-day p95.
+    severity='warning'. detail captures file count and baseline.
+  revert_commit — Module 2.5 already detects is_revert; here in 8.2 log it as
+    severity='info', type='revert', classified as chore (no manager notification, just
+    surfaced in personal view + anomaly log).
+each anomaly row: workspace_id, type, severity, subject_type='developer' (or 'commit'),
+subject_id, detail JSONB. apply consent guard before any naming in downstream
+notification fan-out. force_push to protected branch is the ONLY severity='critical'
+case here — wires through 8.5 immediate notification.

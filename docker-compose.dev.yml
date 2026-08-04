@@ -1,0 +1,22 @@
+name: devpulse-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: devpulse-dev-postgres
+    environment:
+      POSTGRES_USER: devpulse
+      POSTGRES_PASSWORD: devpulse
+      POSTGRES_DB: devpulse_dev
+    ports:
+      - "45432:5432"
+    volumes:
+      - devpulse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devpulse -d devpulse_dev"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  devpulse_pgdata:

@@ -1,0 +1,183 @@
+Module 10 — Notifications and Alerts
+check, analysis and develop full flow of 10.1 Notification Types
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+define the notification type registry — a code-level constant (not a DB table) since
+these are engineered types with specific routing, urgency, and default channels. types
+per PRD 10.1:
+  daily_report_ready — trigger: report generation status='delivered' from Module 5.1.
+    default channel: email + in_app. urgency: normal. audience: recipients per project
+    settings from Module 11.7.
+  weekly_digest_ready — trigger: weekly digest status='delivered' from Module 6.1.
+    default: email + in_app. urgency: normal. audience: same as daily_report.
+  critical_anomaly — trigger: anomaly inserted with severity='critical' from Module
+    8.5. default: email + in_app IMMEDIATE. urgency: critical. audience: admins +
+    managers in the workspace.
+  warning_anomaly — trigger: anomaly with severity='warning'. default: bundled into
+    daily_report_ready payload, NOT sent as its own notification. urgency: warning.
+    (this exists as a registry entry mainly so users can opt-in to per-warning
+    immediate notifications via preferences.)
+  pr_stale — trigger: from Module 8.3 pr_stale detection. default: email + in_app.
+    urgency: warning. audience: PR author (consent-redacted downstream if needed)
+    and workspace admins.
+  new_ai_insight — trigger: high-value AI insight generated outside the report cycle
+    (e.g. mid-week nudge from Module 4.3 pattern insight). default: in_app only.
+    urgency: normal. audience: subject developer (self) plus manager IF individual
+    consent granted AND (for narrative-type insights) ai_narrative_consent granted.
+  repo_sync_failure — trigger: repository.health transitions to 'failed' or
+    integration.health='token_expired' from Module 2.4. default: email to admin.
+    urgency: warning. audience: admins only.
+  leave_acknowledged — trigger: developer submits leave_entry (Module 1). default:
+    in_app to admins. urgency: normal. audience: admins.
+  kudos_received — trigger: kudos row inserted from Module 9.5. default: in_app.
+    urgency: normal. audience: recipient of the kudos.
+persist the registry as a TypeScript enum + config map exported from
+src/modules/notifications/types.ts with fields: default_email, default_in_app,
+default_push, urgency, bypasses_quiet_hours (true only for critical_anomaly and
+repo_sync_failure with severity='critical' escalation). Zod schema validates that any
+notification write references a registered type.
+add release-blocking tests verifying: every notification type has an entry in the
+config map, urgency 'critical' types have bypasses_quiet_hours=true, all types are
+represented in the Zod enum.
+
+Module 10 — Notifications and Alerts
+check, analysis and develop full flow of 10.2 Channels
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+three delivery channels for v1 (Slack + Microsoft Teams are Phase 2 per PRD):
+  in_app — write to notifications table: id, user_id, workspace_id, type, payload
+    JSONB, read BOOLEAN default false, read_at TIMESTAMPTZ nullable, created_at.
+    index (user_id, read, created_at DESC) for the notification centre listing.
+    payload JSONB contains title, body, link, and any type-specific data. retention:
+    90 days per PRD — daily maintenance job deletes rows where created_at < now() -
+    interval '90 days'.
+  email — HTML formatted with plain-text fallback. use the transactional provider
+    wrapper (Postmark / SES / SendGrid — reused from Module 5.4). templates per type;
+    workspace logo from object storage; localized subject line. bounces + failed
+    deliveries tracked in notification_deliveries table: id, notification_id
+    (FK to notifications), channel, status (pending / sent / delivered / failed /
+    bounced), attempted_at, delivered_at, error TEXT. transient failures retry via
+    BullMQ (3 attempts, exponential backoff); hard bounces do not retry and update
+    the user's email deliverability flag.
+  push — mobile push via FCM (Android + iOS via APNs+FCM bridge). push_tokens table:
+    id, user_id, platform (fcm_android / apns_ios / fcm_ios), token TEXT, device_label,
+    created_at, last_used_at, revoked_at nullable. one user may have multiple tokens
+    (multiple devices). on push failure with token-invalid response, mark
+    revoked_at=now() and stop targeting. endpoints for token registration:
+    POST /api/v1/me/push-tokens { platform, token, deviceLabel? }, DELETE
+    /api/v1/push-tokens/:id.
+implement notifications.deliver.in_app, notifications.deliver.email,
+notifications.deliver.push as three separate BullMQ handlers so channel failures are
+independent (email failure does not block in_app). all three receive the same
+notification_id + channel-specific payload. correlation ID propagates through delivery.
+Slack + Teams: PRD Phase 2. mark the config map field so future adapters can register
+without changing the delivery routing logic.
+
+
+Module 10 — Notifications and Alerts
+check, analysis and develop full flow of 10.4 History
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+notification history is the in-app notification centre. all notifications delivered
+via any channel are recorded in the notifications table (schema in 10.2) — the
+in_app channel is both a delivery channel AND the history record. email + push
+deliveries also write a notifications row so the centre reflects the complete history.
+endpoints:
+  GET /api/v1/notifications?read=&type=&from=&to=&cursor= — paginated list for
+    authenticated user, sorted created_at DESC. filter by read (true/false), type
+    (any registered notification type), date range. cursor-based pagination (max
+    100 per page). returns notifications for the user across ALL their workspace
+    memberships — the notification centre is user-scoped, not workspace-scoped.
+    include unread_count in the response envelope so the frontend can show a badge.
+  PATCH /api/v1/notifications/:id/read — marks read=true, read_at=now(). idempotent
+    (already-read is a no-op, returns 200). RBAC: user can only mark their own
+    notifications read.
+  POST /api/v1/notifications/read-all — body: { workspaceId?, type? }. marks all
+    unread for the user (optionally filtered by workspace or type) as read. returns
+    count of rows updated. does NOT write audit log (bulk-read is not audit-relevant).
+retention worker: notifications.retention BullMQ daily job. DELETE FROM notifications
+WHERE created_at < now() - interval '90 days'. batched delete (e.g. LIMIT 10000 per
+iteration) to avoid long locks. also purges notification_deliveries rows whose parent
+notification is deleted (foreign key ON DELETE CASCADE). batched_outbox retention:
+delete flushed rows older than 30 days.
+consent enforcement: notifications about individual developer data (e.g.
+critical_anomaly for a developer's force_push) name the developer in the payload only
+when consent guard permits. this means the projection happens at ENQUEUE time, not
+DELIVERY time — the notifications table row already contains either the developer's
+name or an anonymized reference ("a team member"), never both. this is important
+because notification history is retained after the delivery, so if a developer later
+revokes consent, past notifications containing their name at time of send remain as-is
+(historical record). new notifications after consent change use the current guard
+result.
+
+Module 10 — Notifications and Alerts
+check, analysis and develop full flow of 10.3 Preferences
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+notification_preferences table: user_id, type (from registry in 10.1), email BOOLEAN
+default true, in_app BOOLEAN default true, push BOOLEAN default false, frequency
+(immediate / batched) default immediate, quiet_hours_start TIME nullable,
+quiet_hours_end TIME nullable, timezone TEXT (defaults to workspace timezone but
+user-overridable), updated_at. PRIMARY KEY (user_id, type). row is created lazily on
+first preference update — if no row exists, defaults from the type registry apply.
+implement notifications.enqueue orchestrator — the single entrypoint every trigger
+calls with { workspaceId, type, recipients: [userId], payload }. flow:
+  1. lookup notification type in registry to get urgency + bypasses_quiet_hours
+  2. for each recipient, load notification_preferences (fall back to defaults from
+     registry if no row)
+  3. if type is not enabled for ANY channel for this recipient, skip entirely
+  4. if urgency='critical' AND bypasses_quiet_hours=true: skip quiet-hours check
+  5. otherwise check quiet_hours_start/quiet_hours_end in recipient's timezone.
+     if current time falls within quiet window, defer:
+        if frequency=immediate: schedule delivery for quiet_hours_end + 1 minute via
+          BullMQ delayed job
+        if frequency=batched: insert into batched_outbox table
+  6. if frequency=batched AND not in quiet hours: still write to batched_outbox
+     rather than delivering immediately
+  7. otherwise fan out to enabled channels
+batched_outbox table: id, user_id, notification_type, payload JSONB,
+enqueued_at, flushed_at nullable, batch_id UUID nullable (assigned on flush).
+notifications.batch.flush BullMQ repeatable job — runs at each user's
+quiet_hours_end (or daily at 09:00 workspace time if no quiet hours set). pulls
+unflushed rows for the user, composes a single summary notification per user
+combining all pending items grouped by type, delivers via configured channels, sets
+flushed_at + batch_id.
+endpoints:
+  GET /api/v1/notifications/preferences — returns all preferences for authenticated
+    user (with defaults filled in for missing rows).
+  PATCH /api/v1/notifications/preferences — body: array of { type, email?, in_app?,
+    push?, frequency?, quietHoursStart?, quietHoursEnd?, timezone? }. Zod validates
+    type is in registry. writes audit log entry. cache invalidation: any preference
+    change flushes the user's preference cache.
+notification_preferences are user-level, workspace-agnostic — a user with memberships
+in multiple workspaces uses the same preferences everywhere. bypasses_quiet_hours is
+absolute — quiet hours never suppress critical anomalies, force_push notifications, or
+repo_sync_failure escalations regardless of user preference.

@@ -1,0 +1,248 @@
+Module 9 — Developer Personal View
+check, analysis and develop full flow of 9.1 Personal Dashboard
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+this entire module is the developer's private space. every /api/v1/me/* endpoint
+resolves membership_id from the authenticated user's session — the endpoint NEVER
+accepts a membershipId query parameter or path parameter. hitting /me/dashboard for
+another developer is impossible by design. developer viewing own data is ALWAYS
+authorized regardless of their own consent state — a developer sees themselves fully
+even in accepted_no_consent or paused states.
+implement GET /api/v1/me/dashboard with query param range (default last_7_days,
+allowed: today, last_7_days, last_30_days, last_90_days). returns:
+  summary_cards — commits_this_week, lines_changed, current_commit_context_score
+    (with full sub-score breakdown — Transparency Mode default), current_streak
+  activity_heatmap — GitHub-style contributions grid over last 90 days, one cell
+    per day with commit_count
+  daily_activity_chart — commits per day across the range
+  pr_activity_summary — prs_opened, prs_merged, prs_reviewed, comments_made in range
+  commit_intent_breakdown — feature / bugfix / refactor / test / docs / chore
+    percentages from dev_daily_aggregates intent_distribution
+  most_active_project_id, busiest_day
+all data reads from dev_daily_aggregates / dev_weekly_aggregates / commit_context_scores
+for the developer's own membership_id. no consent guard needed — developer accessing
+own data is inherently authorized. RBAC: developer role (or the developer viewing
+themselves from a manager account also allowed — the endpoint checks
+req.user.id === membership.user_id, not role). manager and admin roles CANNOT hit
+/me/dashboard for another user — the endpoint always returns data for the caller's own
+memberships only. cache in Redis with key (user_id, workspace_id, range) TTL 60s.
+plan gating: developer personal view is Growth plan only per PRD 12.1.
+
+
+Module 9 — Developer Personal View
+check, analysis and develop full flow of 9.5 Kudos and Peer Recognition
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+kudos are the ONE exception to the module-9 private rule per PRD 9.5 — kudos are
+workspace-visible by design, not private. developer can send a kudos to another team
+member's PR or commit; both the giver and receiver are visible to the workspace.
+kudos table: id, workspace_id, from_membership_id, to_membership_id, target_kind
+(pr / commit), target_ref (pr_id or commit_id), message (nullable, max 280 chars),
+created_at. index on (workspace_id, to_membership_id, created_at) and
+(workspace_id, from_membership_id, created_at). one-click kudos = no message required.
+endpoints:
+  POST /api/v1/kudos — body: { toMembershipId, targetKind, targetRef, message? }.
+    validates: giver != recipient (Zod), both memberships in the same workspace,
+    target_ref exists (query commits or pull_requests). idempotent by
+    (from_membership_id, target_kind, target_ref) with ON CONFLICT DO NOTHING — a
+    developer can only kudos the same PR/commit once. writes audit log entry.
+    RBAC: any active membership can send. rate limit: 50 kudos per day per giver.
+  GET /api/v1/me/kudos — returns { received: [...], given: [...] } for the caller.
+    consent-agnostic — kudos are workspace-visible.
+  GET /api/v1/team/kudos — workspace-level: top_givers, top_receivers, total_kudos
+    this_week and all_time. this is a team-visible surface — ALL workspace members
+    (developer role too) can call this endpoint. does NOT apply consent guard because
+    kudos participation is inherently public within the workspace (developer opted-in
+    by sending or receiving). however, kudos to/from developers whose consent state
+    is 'paused' are STILL shown (past kudos are historical records, per PRD 9.5).
+kudos removed developers: if a membership transitions to status='removed' (Module 1.6),
+their past given and received kudos remain visible with their name (they were
+workspace-visible at the time; removing membership does not retroactively hide them).
+notification: on kudos received, write a Module 10 notification row for the recipient
+(default channel: in_app). recipient's notification preferences apply. plan gating:
+kudos available on all plans (Free / Starter / Growth) — this is a low-cost trust
+feature per PRD.
+
+Module 9 — Developer Personal View
+check, analysis and develop full flow of 9.4 Personal Goal Setting
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+personal_goals table: id, membership_id, kind
+(commit_frequency / pr_review_count / active_days / commit_context_score / custom),
+target JSONB with type-specific fields (e.g. commit_frequency:
+{ per_week: 10 }, active_days: { per_week: 4 }, commit_context_score: { minimum: 65 }),
+period_type (weekly / monthly), period_start DATE, period_end DATE,
+progress JSONB (current_value, percent_complete, on_track boolean), status
+(active / completed / abandoned), created_at, updated_at. UNIQUE (membership_id,
+period_start, kind) to prevent duplicate goals for the same period.
+endpoints:
+  GET /api/v1/me/goals — list active + completed goals, filterable by kind, status,
+    period. RBAC: developer-self only.
+  POST /api/v1/me/goals — create new goal. Zod validates kind and target shape per
+    kind. period_start defaults to Monday of current week for weekly; first of
+    current month for monthly. writes audit log entry.
+  PATCH /api/v1/me/goals/:id — update target or period. cannot change kind. writes
+    audit log entry.
+  DELETE /api/v1/me/goals/:id — sets status='abandoned' (soft delete). audit log.
+progress tracking worker: personal.goal_progress BullMQ daily job per workspace.
+computes current_value against target for each active goal by reading
+dev_daily_aggregates for the goal's period range. updates progress JSONB in-place.
+idempotent — running twice for the same day produces same values. on completion
+transitions status='completed' with completed_at.
+optional AI mid-week encouragement: if workspace_ai_settings.enabled=true AND developer
+opted-in (add ai_encouragement_opt_in BOOLEAN on memberships, default false, developer
+can toggle via PATCH /api/v1/me/preferences), the goal_progress worker at mid-week
+generates a short encouraging note via LLMProvider.generateGoalEncouragement using the
+current progress. tone guardrail applies. never nag or shame — tone must be
+encouraging or neutral only. rate-limited to one encouragement per goal per period.
+plan gating: personal goals are Growth plan only. ALL goal data is strictly private —
+no manager or admin visibility, no aggregation into team-level views, no leakage into
+insights.
+
+Module 9 — Developer Personal View
+check, analysis and develop full flow of 9.3 Transparency Mode
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+transparency mode is the developer's window into every signal DevPulse has computed
+about them. this is a foundational trust primitive per PRD design philosophy.
+implement GET /api/v1/me/transparency returning:
+  commit_context_score_breakdown — full breakdown from commit_context_scores latest
+    row: consistency (25%), depth (20%), message_quality (20%), review_participation
+    (20%), spread (15%) — each with sub_score value 0-100, weight used, and the
+    underlying_data references (from source_data_ref pattern). the developer can see
+    every data point that produced their score.
+  flags_about_me — list of insights (Module 4.3 developer_insights) AND anomalies
+    (Module 8 with subject_type='developer', subject_id=own membership_id) targeting
+    this developer. each item includes: type, severity, body, source_data_ref
+    expanded to human-readable references (dates, commit counts, projects touched),
+    detected_at, current_status (unacknowledged / acknowledged / dismissed),
+    developer_note (from flag_notes below), note_shared_with_manager boolean.
+also implement flag notes:
+  POST /api/v1/me/transparency/notes — body: { insight_id?: uuid, anomaly_id?: uuid,
+    body: string (max 2000 chars) }. exactly one of insight_id or anomaly_id required.
+    persists to flag_notes table: id, membership_id, insight_id, anomaly_id, body,
+    shared_with_manager (default false), created_at, updated_at. write audit log entry
+    in-transaction.
+  PATCH /api/v1/me/transparency/notes/:id — body: { body?: string, shared_with_manager?:
+    boolean }. developer can update the note body or share/unshare with manager. writes
+    audit log entry for share/unshare transitions. shared notes become visible in
+    Module 5.2 manager digest per_member section AS A NOTE FROM THE DEVELOPER (labeled
+    "developer note" so the manager knows the developer chose to share it).
+  DELETE /api/v1/me/transparency/notes/:id — soft delete (set deleted_at); audit log.
+all endpoints developer-self only. developer sees EVERYTHING about themselves in
+transparency mode regardless of their consent state — this is the point of transparency
+mode: the developer is never in the dark about what data the system holds about them,
+even if they have not consented to share it with the manager. plan gating: Growth only.
+
+Module 9 — Developer Personal View
+check, analysis and develop full flow of 9.2 My Week in Code
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+implement GET /api/v1/me/week-in-code returning the developer's most recent weekly
+narrative from Module 6.3, plus surrounding personal context. reads:
+  latest_narrative — the AI-generated paragraph from Module 6.3 (second person,
+    constructive, one actionable suggestion, no raw line counts per PRD)
+  week_metrics — commits this week, busiest_day, most_active_project_id (name +
+    id), total commits (yes total commits IS shown to the developer themselves —
+    the no-raw-counts rule is for the AI NARRATIVE body only per PRD 6.3, not for
+    the developer's own personal metrics view)
+  streak_badge — earned if current_streak >= 5 consecutive active days
+  health_signal_nudge — if Module 4.3 pattern insight detected late-night pattern
+    (>30% commits between 22:00-06:00 in prior 4 weeks) OR every-weekend pattern
+    (commits on Sat + Sun in 3+ of last 4 weeks), surface a gentle nudge string
+    (from Module 4.3 pattern insight bodies). NEVER punitive tone — the tone
+    guardrail from Module 4.8 has already validated this.
+  share_image_url — nullable. developer can generate a shareable image card via
+    POST /api/v1/me/week-in-code/share endpoint below.
+also implement POST /api/v1/me/week-in-code/share — explicit developer-controlled
+action that generates a rendered image card (via headless browser or image
+composition worker) and uploads to object storage. returns a signed URL. the image
+contains only the developer's chosen content (narrative summary, streak, busiest day)
+— never surfaces manager comments or third-party data. writes an audit log entry
+recording the share action. rate limit: 5 shares per day per user.
+GET endpoint is developer-self only (same auth model as 9.1). manager visibility to
+the narrative content is governed separately in Module 6.3 by ai_narrative_consent.
+plan gating: My Week in Code is Growth plan only. if plan is Free / Starter, return
+FEATURE_NOT_IN_PLAN with upgrade_to='growth'.
+
+Module 9 — Developer Personal View
+check, analysis and develop full flow of 9.6 Skill and Focus Profile
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+IMPORTANT: PRD Appendix A explicitly flags "skill profile dimensions" as an open item —
+"What are the 5 default focus dimensions for the radar chart?". this must be resolved
+by product before implementation. suggested defaults per Backend Plan: Frontend,
+Backend, Testing, Refactoring, Documentation. STOP and confirm dimension list with
+product before shipping this feature.
+skill_profiles table: membership_id PK, dimensions JSONB (map of dimension_name to 0..1
+score), history JSONB (append-only list of { computed_at, dimensions }),
+shared_with_manager BOOLEAN default false, computed_at TIMESTAMPTZ.
+worker: personal.skill_profile.recompute BullMQ weekly job per workspace. per developer
+with membership.status='active' AND at least 30 days of commit history:
+  1. gather commit intent distribution over last 90 days (from
+     dev_weekly_aggregates)
+  2. gather file path patterns from normalized_events / commits (test files,
+     doc files, source files — regex-classify by path)
+  3. gather PR review patterns (reviews_given as reviewer)
+  4. call LLMProvider.assessSkillDimensions from Module 4.1 with the gathered
+     data and the fixed dimension list. LLM returns a 0..1 score per dimension.
+  5. persist to skill_profiles: overwrite dimensions, append prior dimensions
+     value to history with computed_at timestamp
+history is capped at 26 entries (6 months of weekly snapshots) — trim oldest on insert.
+if LLM is unavailable fall back to deterministic heuristic (intent distribution +
+file-path pattern counts) — never block on AI outage.
+endpoints:
+  GET /api/v1/me/skill-profile — returns current dimensions + history + shared_with_manager.
+    developer-self only.
+  PATCH /api/v1/me/skill-profile/share — body: { sharedWithManager: boolean }.
+    developer explicitly opts-in or out of sharing with manager. writes audit log
+    entry.
+manager visibility: manager+admin can call
+GET /api/v1/dashboard/individual/:membershipId/skill-profile ONLY if
+skill_profiles.shared_with_manager=true for that membership. otherwise returns 404
+(not 403 — do not confirm the profile exists). this endpoint does NOT require
+individual_consent (metrics_consent) — skill profile sharing is its OWN gate independent
+of the metrics consent scope, since it's opt-in per PRD 9.6.
+plan gating: skill profile is Growth plan only.

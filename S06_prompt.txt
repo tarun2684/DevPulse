@@ -1,0 +1,129 @@
+Module 6 — Weekly Narrative and Digest
+check, analysis and develop full flow of 6.1 Weekly Digest Generation
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+implement reports.weekly.trigger as a BullMQ repeatable job per workspace, scheduled
+on workspace.weekly_digest_day (default Friday) at the workspace daily_report_time —
+both in workspace timezone using luxon or date-fns-tz, with DST handling. exactly one
+weekly digest per workspace per week_start, enforced by UNIQUE (workspace_id, type,
+period_date) on the reports table (period_date stores the Monday of the week). status
+state machine same as Module 5.1: pending -> generating -> delivered, or failed.
+generation is idempotent — re-running for the same workspace + week_start does not
+duplicate. covers Monday through the configured digest day in workspace timezone. on
+failure: write error to row, notify admin via audit log, BullMQ retries 3 times with
+exponential backoff. plan gating: weekly digest is available on Free (basic only —
+team aggregates, no AI narrative), Starter, and Growth (full features). admin
+regenerate endpoint POST /api/v1/admin/reports/regenerate accepts a week_start for
+weekly digests. all weekend / holiday / leave logic from Module 5.5 applies the same
+way for any day in the digest range.
+
+Module 6 — Weekly Narrative and Digest
+check, analysis and develop full flow of 6.2 Manager Weekly Summary
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+compose the manager weekly summary payload, persisted as report_sections rows ordered
+by ordinal:
+  team_velocity_trend — this week's total_commits vs last week's vs 4-week rolling
+    average; week-over-week percentage delta with direction. uses team_aggregates
+    from Module 3.5. team-level only, no consent needed.
+  top_contributor — developer with highest Commit Context Score for the week (NOT raw
+    commits — explicit in PRD). apply ConsentGuard.assertCanView before naming. if the
+    top contributor has not granted individual_consent, surface as "top contributor by
+    Commit Context Score (name redacted by privacy settings)" with their score band
+    but not their score itself.
+  most_improved — developer with biggest positive trend_7d delta on Commit Context
+    Score. SAME consent guard rule as top_contributor.
+  project_momentum_summary — accelerated projects (3+ weeks rising), slowed projects
+    (3+ weeks declining), from project_aggregates trend data
+  pr_health — workspace-level: average PR cycle time this week vs last week, oldest
+    unmerged PR (age in days, project name only — never naming the PR author without
+    consent), review participation rate (reviews_given / PRs_opened across team)
+  week_over_week_comparison_chart — data points for a chart showing daily commits +
+    PRs merged across the week vs the prior week. team-level only.
+the report payload is workspace-aggregate; per-recipient projection at delivery time
+matches Module 5.4 patterns. add release-blocking consent matrix rows for
+top_contributor and most_improved naming logic.
+
+Module 6 — Weekly Narrative and Digest
+check, analysis and develop full flow of 6.3 Developer Weekly Narrative
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+generate one weekly narrative per developer per week. call LLMProvider.generateWeeklyNarrative
+from Module 4.1 with that developer's full week of metrics from dev_weekly_aggregates,
+their Commit Context Score breakdown for the week, intent distribution, busiest day,
+most active project, top patterns. prompt template lives in prompt_templates table
+loaded by (key='developer_weekly_narrative', version=active). output is a single
+paragraph in plain English, second person ("You shipped..."), constructive tone,
+covering: what was worked on, consistency, collaboration patterns, notable patterns,
+and ONE actionable suggestion based on the developer's own data. NO raw line counts in
+the narrative (PRD explicit) — focus on impact and pattern, not numerical output. tone
+guardrail from Module 4.8 runs on every narrative; failure regenerates with stricter
+prompt up to 2 retries then drops the narrative (developer simply doesn't receive one
+that week — no fallback degraded narrative ships). consent rules: developer ALWAYS
+receives their own narrative regardless of consent. manager sees a developer's narrative
+in 6.2 only if that developer has individual_consent AND ai_narrative_consent (the
+scoped flag from Module 1.3 — narrative consent is INDEPENDENT of metrics consent).
+ai_narrative_consent missing = narrative is not visible to the manager even if
+metrics_consent is granted. developer can optionally share as image via Module 9
+(shareable card) — explicit developer-controlled choice. plan gating: weekly narrative
+is Growth plan only.
+
+Module 6 — Weekly Narrative and Digest
+check, analysis and develop full flow of 6.4 Team Heartbeat Summary
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+compute and surface the team heartbeat summary as a section of the weekly digest:
+  team_energy_score — composite of three normalized inputs: activity_level (commits
+    this week vs 4-week rolling average), consistency (distribution of activity across
+    team members and days), collaboration_density (cross-member PR review count from
+    team_aggregates Module 3.5). define the weighting and produce a 0-100 score with
+    a label band (low / moderate / high / very high). this is a TEAM-level metric, no
+    consent guard needed at the score level.
+  sync_vs_independent_assessment — did the team work in sync or independently this
+    week? heuristic: high collaboration_density AND overlapping active hours +
+    cross-project reviews = synchronous; high commit count with low cross-member
+    review activity = parallel/independent. produce a one-line assessment.
+  zero_activity_flag — any member with 3+ consecutive zero-activity working days
+    (using same rules as Module 5.5: holidays and leave entries do not count as zero
+    activity). consent governs naming: with individual_consent name the developer,
+    without consent flag anonymously as "a team member".
+  collaboration_graph — reviewer -> author relationships for the week, count of reviews
+    per pair. used by Module 15 collaboration graph for the deeper view; here include
+    a summary. consent governs display: when ALL developers in the pair have
+    individual_consent show real names; when one or both lack consent show pseudonyms
+    (pseudonym_a, pseudonym_b...). pseudonym is stable within the report (same developer
+    = same pseudonym across the whole heartbeat section).
+team heartbeat is workspace-visible to all members at the aggregate level (energy score,
+sync assessment) but consent-governed at the named-pattern level (zero activity flag,
+collaboration graph names). plan gating: team heartbeat is Starter and Growth (basic
+energy score also available on Free since the score is team-aggregate). add consent
+matrix rows for zero_activity_flag naming logic.
+

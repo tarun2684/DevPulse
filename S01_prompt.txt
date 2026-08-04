@@ -1,0 +1,121 @@
+Module 1 — Onboarding and Workspace Setup
+check, analysis and develop full flow of 1.2 Admin Profile Setup
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+
+
+Module 1 — Onboarding and Workspace Setup
+check, analysis and develop full flow of 1.3 Consent and Privacy Onboarding
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+this feature defines the consent state machine and is the foundation for every later
+individual-data feature — the ConsentGuard, ConsentDecision parameter type, and the
+release-blocking 5 states x 3 roles x scopes test matrix must land here.
+
+Module 1 — Onboarding and Workspace Setup
+check, analysis and develop full flow of 1.4 Git Platform Connection
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+OAuth tokens and PATs must go to the secrets vault — the database stores only token_ref
+pointers, never raw values.
+
+
+Module 1 — Onboarding and Workspace Setup
+check, analysis and develop full flow of 1.5 Repository Selection
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+repository limits per plan must be enforced gracefully here (PLAN_LIMIT_REPOS, never crash).
+
+
+
+Module 1 — Onboarding and Workspace Setup
+check, analysis and develop full flow of 1.6 Team Member Setup
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+support both single-email invites and CSV bulk uploads with row-level error reporting.
+seat limits per plan must be enforced gracefully (PLAN_LIMIT_DEVELOPERS). developers can
+have multiple git identities linked to one membership.
+
+
+Module 1 — Onboarding and Workspace Setup
+check, analysis and develop full flow of 1.7 Project Setup
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+support many-to-many between projects and repos, and projects and members. archive +
+30-day grace period before hard delete; include the scheduled hard-delete job.
+
+
+Module 1 — Onboarding and Workspace Setup
+check, analysis and develop full flow of 1.8 Data Privacy Filters
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+exclusion rules apply globally or per repo (path patterns, extensions, min-line threshold
+default 1). bot accounts can be flagged for exclusion. these rules must be enforced at
+the ingestion normalization layer in Module 2.5.
+
+
+Module 1 — Onboarding and Workspace Setup
+check, analysis and develop full flow of 1.9 Report Schedule Configuration
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+all scheduling is workspace-timezone-aware — use luxon or date-fns-tz, never hardcoded
+UTC offsets. holiday calendar entries take date + reason. weekday-only vs all-days toggle.
+weekly digest day defaults to Friday.
+
+

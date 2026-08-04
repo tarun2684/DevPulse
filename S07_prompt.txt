@@ -1,0 +1,165 @@
+Module 7 — KPI Dashboard
+check, analysis and develop full flow of 7.2 Team KPIs
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+implement GET /api/v1/dashboard/team with query params: from, to, projectId (optional).
+reads from team_aggregates (Module 3.5) and rolls up across the date range. returns:
+  total_commits, total_lines_changed, active_days_percentage (across the date range)
+  bus_factor_trend (one data point per day in range, from team_aggregates rows)
+  collaboration_density_score (latest)
+  avg_pr_cycle_time_seconds (rolled up across range)
+  pr_merge_rate (rolled up across range)
+  team_commit_context_score_average (average of all developers' scores who have at
+    least 3 active days in the range; this is a TEAM aggregate — does not name
+    individuals so no consent guard at the score level)
+  commit_intent_distribution (feature / bugfix / refactor / test / docs / chore counts
+    rolled up from intent_distribution JSONB)
+all team-level data is inherently anonymous — no individual names. RBAC: manager and
+admin only. additionally serve GET /api/v1/dashboard/team/today-pulse which composes
+the AI Today's Pulse summary card by combining the latest team_insights from Module 4.5
+with a one-line narrative — applies tone guardrail. ALL queries reviewed with EXPLAIN
+(ANALYZE, BUFFERS) before merge; latency budget p95 < 100ms warm cache, < 500ms cold.
+preferred reads from pre-computed team_aggregates — NEVER recompute from raw_events
+or normalized_events at request time.
+
+
+Module 7 — KPI Dashboard
+check, analysis and develop full flow of 7.4 Project KPIs
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+implement GET /api/v1/dashboard/project/:projectId with from / to query params. reads
+from project_aggregates (Module 3.4) and joins to dev_daily_aggregates / pull_requests
+for contributor-level data. returns:
+  commit_velocity_chart (daily commit counts across range)
+  contributor_activity_chart (stacked bar per developer per day) — apply consent guard
+    per contributor: consented developers contribute named stacks; non-consented
+    developers' commits roll into a single "Other contributors" stack at the bottom
+    so the chart still totals correctly but names are not leaked.
+  pr_cycle_time_trend (avg per day)
+  open_pr_aging_list (PRs currently open with their age in days, sorted desc) — author
+    name redacted for non-consented developers per the same guard
+  lines_changed_by_contributor — same consent treatment as contributor_activity_chart
+  project_commit_context_score_aggregate (mean of all contributors' scores for those
+    with 3+ active days in range; team-level metric, no individual consent needed)
+  inactive_days_count (count of days with zero commits in range)
+  file_change_heatmap (file_path bucket x day) — aggregated, no individual attribution
+  commit_intent_distribution (rolled up from project_aggregates JSONB)
+RBAC: manager + admin only. ALL queries served from project_aggregates — never
+recomputed from raw events at request time. response envelope includes a
+non_consented_contributor_count so the frontend can render the "Other contributors"
+band correctly. add consent matrix rows for the contributor_activity_chart and
+lines_changed_by_contributor projection logic.
+
+Module 7 — KPI Dashboard
+check, analysis and develop full flow of 7.6 Leaderboard
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+implement GET /api/v1/dashboard/leaderboard with from / to query params. ranked by
+Commit Context Score weekly average — NEVER raw commit count (PRD explicit). CRITICAL
+PRD design choice: this is delivered as a CARD VIEW WITH BADGES, NOT A RANKED LIST.
+the response shape MUST reflect this: return an unordered array of card objects
+(developer name, score band, badge identifier, score trend direction, achievement
+badges earned this period) — do NOT include a position number or rank field in the
+response. the frontend renders the cards. clients trying to sort/rank these cards
+themselves violate the product design. only include developers with individual_consent
+AND ai_narrative_consent OR with at least metrics_consent — exact rule: developer must
+have individual_consent to appear on the leaderboard. non-consented developers are
+entirely absent (not redacted, not shown). also include a count_excluded_by_consent
+field so the UI can render an explanation if needed. top 3 cards have an additional
+top_three_badge field. workspace setting workspace_flags.leaderboard_enabled from
+Module 11 fully gates this — when false return 404 with FEATURE_DISABLED code. RBAC:
+admin + manager + developer all allowed to view (workspace-visible, not just managers).
+this endpoint MUST have its own dedicated release-blocking test ensuring it cannot be
+rendered as a ranked list and cannot include non-consented developers under any
+circumstance — this is a release blocker.
+
+Module 7 — KPI Dashboard
+check, analysis and develop full flow of 7.5 Comparative Views
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+three comparison endpoints, all manager + admin only:
+  GET /api/v1/dashboard/compare/developers?ids=A,B,C&from=&to= — compare 2 to 5
+    developers side by side. apply ConsentGuard.assertCanView per developer. CRITICAL:
+    if ANY developer in the requested set lacks individual_consent, the entire
+    comparison is rejected with CONSENT_NOT_GRANTED listing which developer(s) are
+    blocking — never partially fulfill (showing 3 developers and silently dropping 2
+    leaks information about who consented). max 5 developers, min 2; validate with Zod.
+    metrics surfaced: Commit Context Score trend, commits, lines, PRs, intent
+    distribution, consistency rating. all normalized to WORKING DAYS only — exclude
+    weekends + holidays from the developer's denominator using workspace working_days
+    and holiday_calendar.
+  GET /api/v1/dashboard/compare/projects?ids=A,B&from=&to= — compare 2 to 3 projects.
+    project-level data has no individual consent component but applies the same
+    contributor-redaction rules as 7.4 within each project. metrics: velocity, PR
+    cycle time, PR health, intent distribution, contributor count.
+  GET /api/v1/dashboard/compare/periods?subjectType=developer|project&subjectId=&
+    rangeA=&rangeB= — compare the same subject across two date ranges. for developer
+    subjectType apply consent guard; for project always allowed (manager+admin RBAC
+    suffices). also normalized to working days.
+all comparison data flows through pre-computed aggregates (Module 3.4 / 3.3). add
+release-blocking consent matrix rows specifically for the "any-developer-non-consented
+blocks the whole comparison" rule on /compare/developers.
+
+Module 7 — KPI Dashboard
+check, analysis and develop full flow of 7.3 Individual KPIs
+refer @DevPulse_Complete_Spec.md @DevPulse_Backend_Plan.md @DevPulse_Backend_Rules.md
+give me full plan of implementation first. if any db changes means, write that db changes
+(full details with table name and column types) as raw SQL migration files in the
+db/migrations folder (NNNN_<name>.up.sql + NNNN_<name>.down.sql) so that i can run manually.
+also update the OpenAPI spec (openapi.yaml) with the new endpoints, request/response
+schemas, and examples. also update the TypeScript Zod schemas and route handlers with
+inline JSDoc examples.
+dont miss anything. dont assume anything. raw SQL only, no ORM. enforce consent guard
+on any individual-data path. write audit log in the same transaction as the action.
+this is one of the most consent-sensitive surfaces. implement two endpoints with
+strict consent enforcement:
+  GET /api/v1/dashboard/individual/:membershipId — without consent return only the
+    Commit Context Score trend line (always allowed per PRD 3.6 — score trend only,
+    no breakdown). with individual_consent return ALL of: commit_frequency_chart
+    (daily bar from dev_daily_aggregates), lines_changed_chart (stacked add/remove),
+    Commit Context Score trend line WITH sub-score breakdown, active_hours_heatmap
+    (day_of_week x hour_of_day from commit timestamps), prs_authored_vs_reviewed_ratio,
+    streak_record and current_streak, most_active_project_id, consistency_rating
+    (steady / burst / irregular derived from consistency_score from Module 3.3),
+    commit_intent_breakdown for the period.
+  GET /api/v1/dashboard/individual/:membershipId/score-trend — returns only the
+    Commit Context Score trend line. allowed for accepted_no_consent (score trend
+    always visible per PRD). returns CONSENT_NOT_GRANTED for not_invited / pending /
+    paused.
+  every read path passes through ConsentGuard.assertCanView with scope='metrics'. the
+  repository method requires a ConsentDecision parameter at the type level — the
+  compiler refuses calls that skip the guard. response envelope includes
+  consent_status field ('full' or 'aggregate_only' or 'score_trend_only') so the
+  frontend renders the right state. developer viewing their own data always sees full
+  (use the Module 9 /me/* endpoints — these dashboard endpoints are for
+  manager/admin viewers). add ALL the release-blocking consent matrix rows for these
+  two endpoints (5 states x 3 roles x scope=metrics). RBAC: manager + admin only;
+  developer hitting these endpoints for another developer returns FORBIDDEN_ROLE.

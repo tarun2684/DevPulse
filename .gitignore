@@ -1,0 +1,24 @@
+node_modules/
+dist/
+build/
+coverage/
+
+# Environment files (never commit secrets)
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor/OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test/build artifacts
+*.tsbuildinfo
+.vitest-cache/
