@@ -1,0 +1,8 @@
+-- Revert project_insight prompt to v1.
+
+DELETE FROM prompt_templates
+WHERE key = 'project_insight' AND version = 2;
+
+UPDATE prompt_templates
+SET active = TRUE
+WHERE key = 'project_insight' AND version = 1;

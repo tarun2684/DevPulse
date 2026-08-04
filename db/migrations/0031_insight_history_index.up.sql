@@ -1,0 +1,32 @@
+-- Module 4.9 — Insight History (PRD §4.9, Plan §16)
+--
+-- Insight History exposes a cross-subject, paginated read of `insights`
+-- (table created in migration 0025) via three new endpoints:
+--
+--   GET /workspaces/:wsId/insights/history
+--   GET /workspaces/:wsId/insights/history/:insightId
+--   GET /workspaces/:wsId/insights/history/weekly-summary
+--
+-- Unlike the existing manager-facing GET /insights (which folds
+-- non-consented developer rows into anonymous subject_type='team' entries),
+-- the history list FILTERS THESE ROWS OUT ENTIRELY for non-self viewers —
+-- a developer viewing their own history sees everything regardless of
+-- consent (PRD §4.9, Rules §4.2).
+--
+-- This history list paginates on (created_at DESC, id DESC) — distinct from
+-- the existing manager list's (id DESC) cursor — so it can show insights in
+-- true generation order across mixed subject types. The composite index
+-- below supports both this ordering and the existing
+-- "(workspace, subject) timeline" lookup pattern used by the history detail
+-- and subject-scoped filters.
+--
+-- No new tables/columns — `insights` already has all required columns
+-- (subject_type, subject_id, created_at, source_data_ref, etc.) from
+-- migration 0025. Retention for these rows follows
+-- workspaces.retention_months (migration 0002, 3-24 months, default 12);
+-- enforcement of that window for the `insights` table is a pre-existing gap
+-- (retention-enforcement.worker.ts currently only covers raw_events) and is
+-- out of scope for this migration.
+
+CREATE INDEX insights_workspace_subject_created_idx
+  ON insights (workspace_id, subject_type, subject_id, created_at DESC);

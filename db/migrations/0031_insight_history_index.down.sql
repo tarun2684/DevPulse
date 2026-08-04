@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS insights_workspace_subject_created_idx;
