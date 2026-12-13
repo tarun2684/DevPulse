@@ -174,7 +174,11 @@ export async function listMembers(
 ): Promise<void> {
   const { projectId } = ProjectIdParam.parse(req.params);
   const workspaceId   = req.activeMembership.workspaceId as WorkspaceId;
-  const items = await service.listMembers(projectId as ProjectId, workspaceId, pseudonymise);
+  const items = await service.listMembers(
+    projectId as ProjectId,
+    workspaceId,
+    req.workspace.pseudonymise_names || pseudonymise,
+  );
   res.status(200).json({ items });
 }
 

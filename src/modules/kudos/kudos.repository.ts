@@ -9,7 +9,7 @@
  * counts go through KudosService, never this repository directly.
  */
 
-import type { DatabaseClient, DatabaseTransaction } from '../../shared/db/types.js';
+import type { DatabaseClient } from '../../shared/db/types.js';
 import type { WorkspaceId, MembershipId, UserId }   from '../../shared/types/branded.js';
 
 // ---------------------------------------------------------------------------
@@ -65,7 +65,7 @@ export class KudosRepository {
   async getDailyCount(
     membershipId: MembershipId,
     countDate: string,
-    client: DatabaseClient | DatabaseTransaction = this.db,
+    client: DatabaseClient = this.db,
   ): Promise<number> {
     const { rows } = await client.query<KudosDailyCountRow>(
       `SELECT given_count
@@ -168,7 +168,7 @@ export class KudosRepository {
    */
   async findUserIdByMembership(
     membershipId: MembershipId,
-    client: DatabaseClient | DatabaseTransaction = this.db,
+    client: DatabaseClient = this.db,
   ): Promise<UserId | null> {
     const { rows } = await client.query<{ user_id: string }>(
       `SELECT user_id
@@ -199,7 +199,7 @@ export class KudosRepository {
       targetRef:         string;
       message:           string | null;
     },
-    client: DatabaseTransaction,
+    client: DatabaseClient,
   ): Promise<KudosRow | null> {
     const { rows } = await client.query<KudosRow>(
       `INSERT INTO kudos (workspace_id, from_membership_id, to_membership_id, target_kind, target_ref, message)
@@ -227,7 +227,7 @@ export class KudosRepository {
   async upsertDailyCount(
     membershipId: MembershipId,
     countDate: string,
-    client: DatabaseTransaction,
+    client: DatabaseClient,
   ): Promise<number> {
     const { rows } = await client.query<{ given_count: number }>(
       `INSERT INTO kudos_daily_counts (membership_id, count_date, given_count, updated_at)

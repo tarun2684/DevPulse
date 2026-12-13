@@ -26,6 +26,8 @@ import type {
   NLAnswer,
   NLIntentClassification,
   NLQueryIntentTag,
+  GoalEncouragementContext,
+  GoalEncouragement,
   Insight,
   ConfidenceLevel,
 } from '../llm-provider.interface.js';
@@ -121,6 +123,14 @@ export class AnthropicProvider implements LLMProvider {
     return parseInsightArray(raw);
   }
 
+  async generateNarrative(
+    prompt: string,
+    maxTokens: number,
+    temperature?: number,
+  ): Promise<string> {
+    return this.complete(prompt, maxTokens, temperature);
+  }
+
   async generateWeeklyNarrative(
     _ctx: NarrativeContext,
     renderedPrompt: string,
@@ -203,10 +213,19 @@ export class AnthropicProvider implements LLMProvider {
     return parseNlIntentResponse(raw);
   }
 
-  private async complete(prompt: string, maxTokens: number): Promise<string> {
+  async generateGoalEncouragement(
+    _ctx: GoalEncouragementContext,
+    renderedPrompt: string,
+  ): Promise<GoalEncouragement> {
+    const raw = await this.complete(renderedPrompt, 128);
+    return parseGoalEncouragementResponse(raw);
+  }
+
+  private async complete(prompt: string, maxTokens: number, temperature?: number): Promise<string> {
     const response = await this.client.messages.create({
       model:      this.modelId,
       max_tokens: maxTokens,
+      temperature,
       messages: [{ role: 'user', content: prompt }],
     });
 
@@ -509,5 +528,21 @@ function parseNlIntentResponse(raw: string): NLIntentClassification {
   return {
     intent: r['intent'] as NLQueryIntentTag,
     confidence: Math.max(0, Math.min(1, r['confidence'])),
+  };
+}
+
+function parseGoalEncouragementResponse(raw: string): GoalEncouragement {
+  const parsed = parseJson(raw, 'goal encouragement');
+  if (typeof parsed !== 'object' || parsed === null) {
+    throw new Error(`LLM goal encouragement response is not an object: ${stripFences(raw).slice(0, 200)}`);
+  }
+  const result = parsed as Record<string, unknown>;
+  const note = result['note'];
+  if (typeof note !== 'string' || note.length > 200) {
+    throw new Error('LLM goal encouragement response has an invalid note');
+  }
+  return {
+    note,
+    confidence: asConfidence(result['confidence'], 'goal encouragement'),
   };
 }

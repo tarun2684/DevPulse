@@ -20,7 +20,7 @@ import { GdprService }                          from '../../src/modules/gdpr/gdp
 import type { GdprRepository }                  from '../../src/modules/gdpr/gdpr.repository.js';
 import type { AuditRepository }                 from '../../src/modules/audit/audit.repository.js';
 import type { GdprJobEnqueuer }                 from '../../src/modules/gdpr/gdpr.service.js';
-import type { UserId }                          from '../../src/shared/types/branded.js';
+import type { UserId, WorkspaceId }             from '../../src/shared/types/branded.js';
 import { pseudonymiseName }                     from '../../src/shared/utils/pseudonymise.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -304,7 +304,7 @@ describe('gdpr-02  Deletion request — confirmation, rate limit, audit', () => 
       status:       'running',
       artifact_url: null,
       sla_deadline: new Date(NOW.getTime() + 20 * 24 * 60 * 60 * 1_000),
-      requested_at: new Date(NOW.getTime() - 10 * 24 * 60 * 60 * 1_000),
+      requested_at: new Date(Date.now() - 10 * 24 * 60 * 60 * 1_000),
       started_at:   null,
       completed_at: null,
       error:        null,
@@ -424,13 +424,13 @@ describe('gdpr-05  DPA acknowledgement', () => {
     const { service } = makeService();
 
     await expect(
-      service.acknowledgeDpa('ws-1', makeUserId(30), '2025-01-01'),
+      service.acknowledgeDpa('ws-1' as WorkspaceId, makeUserId(30), '2025-01-01'),
     ).rejects.toMatchObject({ code: 'DPA_VERSION_INVALID' });
   });
 
   it('accepts the current DPA version and writes audit', async () => {
     const { service, gdprRepo, auditRepo } = makeService();
-    const wsId  = 'ws-dpa-1';
+    const wsId  = 'ws-dpa-1' as WorkspaceId;
     const admin = makeUserId(31);
 
     const result = await service.acknowledgeDpa(wsId, admin, CURRENT_DPA_VERSION);

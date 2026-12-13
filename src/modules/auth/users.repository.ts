@@ -95,6 +95,22 @@ export class UsersRepository {
     return rows[0] ?? null;
   }
 
+  /** Finds a user by UUID with the password hash for internal re-verification. */
+  async findAuthById(userId: UserId, client: DatabaseClient = this.db): Promise<UserAuthRow | null> {
+    const { rows } = await client.query<UserAuthRow>(
+      `SELECT id, email, full_name, role_label, notification_prefs,
+              password_hash,
+              (password_hash IS NOT NULL) AS has_password,
+              sso_provider,
+              (totp_secret_enc IS NOT NULL) AS totp_enabled,
+              created_at, updated_at
+       FROM users
+       WHERE id = $1::uuid`,
+      [userId],
+    );
+    return rows[0] ?? null;
+  }
+
   /**
    * Inserts a new user — called during registration.
    * All writes go inside a transaction alongside session + password_history + audit.

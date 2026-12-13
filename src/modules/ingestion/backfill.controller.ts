@@ -23,6 +23,8 @@ import type { BackfillJobData }                  from './backfill.worker.js';
 import { getBackfillJobConfig }                  from './backfill.worker.js';
 import type { BackfillJobResponse }              from './backfill.schemas.js';
 import type { Pool }                             from 'pg';
+import { z }                                     from 'zod';
+import { toWorkspaceId }                         from '../../shared/types/branded.js';
 
 function toResponse(row: BackfillJobRow): BackfillJobResponse {
   return {
@@ -81,7 +83,7 @@ export class BackfillController {
    */
   triggerBackfill = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const workspaceId = req.params['id']!;
+      const workspaceId = z.string().uuid().transform(toWorkspaceId).parse(req.params['id']);
       const body = TriggerBackfillBodySchema.parse(req.body);
       const triggeredBy = (req as unknown as { user?: { id: string } }).user?.id ?? null;
 

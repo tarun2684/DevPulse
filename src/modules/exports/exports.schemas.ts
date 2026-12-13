@@ -157,7 +157,7 @@ export const ExportJobDetailSchema = z.object({
   workspaceId:        z.string().uuid(),
   requestedByUserId:  z.string().uuid().nullable(),
   kind:               ExportKindSchema,
-  scope:              z.record(z.unknown()),
+  scope:              z.record(z.string(), z.unknown()),
   status:             z.enum(EXPORT_STATUSES),
   error:              z.string().nullable(),
   artifactSizeBytes:  z.number().int().nullable(),

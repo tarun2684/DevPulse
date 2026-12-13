@@ -19,7 +19,7 @@
 import type { Queue }                from 'bullmq';
 import type { BillingRepository }    from './billing.repository.js';
 import type { AuditLogRepository }   from '../../shared/audit/audit-log.repository.js';
-import type { DatabaseClient }       from '../../shared/db/types.js';
+import type { DatabaseTransaction }  from '../../shared/db/types.js';
 import type { WorkspaceId, UserId }  from '../../shared/types/branded.js';
 import { AppError }                  from '../../shared/errors/codes.js';
 
@@ -35,7 +35,7 @@ const WARNING_2D_OFFSET_MS = 2 * 24 * 60 * 60 * 1000;
 export interface TrialServiceDeps {
   billingRepo: BillingRepository;
   auditLog:    AuditLogRepository;
-  db:          DatabaseClient;
+  withTransaction: DatabaseTransaction;
   /** BullMQ queue for notification jobs (billing.trial_reminder_*). */
   notifQueue:  Queue;
   logger: {
@@ -87,7 +87,7 @@ export class TrialService {
 
     let updatedRow: { trialEndsAt: Date } | null = null;
 
-    await this.deps.db.transaction(async (tx: DatabaseClient) => {
+    await this.deps.withTransaction(async (tx) => {
       const row = await this.deps.billingRepo.startTrial(workspaceId, trialEndsAt, tx);
 
       if (!row) {
@@ -138,7 +138,7 @@ export class TrialService {
   async expireOneTrial(workspaceId: WorkspaceId): Promise<boolean> {
     let applied = false;
 
-    await this.deps.db.transaction(async (tx: DatabaseClient) => {
+    await this.deps.withTransaction(async (tx) => {
       const row = await this.deps.billingRepo.expireTrial(workspaceId, tx);
 
       if (!row) {

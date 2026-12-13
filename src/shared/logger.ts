@@ -101,7 +101,7 @@ export const REDACT_PATHS: string[] = [
 // Level selection
 // ---------------------------------------------------------------------------
 
-function resolveLevel(): pino.Level {
+function resolveLevel(): pino.LevelWithSilent {
   const env = process.env['NODE_ENV'];
   if (env === 'test')       return 'silent';
   if (env === 'production') return 'info';

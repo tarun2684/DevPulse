@@ -47,7 +47,7 @@ export const MemberListQuerySchema = z.object({
     .string()
     .transform(Number)
     .pipe(z.number().int().min(1).max(100))
-    .default('50'),
+    .default(50),
 });
 
 export type MemberListQuery = z.infer<typeof MemberListQuerySchema>;
@@ -160,7 +160,7 @@ export const MemberDetailResponseSchema = z.object({
   workspace_id:         z.string().uuid(),
   user_id:              z.string().uuid(),
   full_name:            z.string(),
-  email:                z.string().email(),
+  email:                z.string().email().nullable(),
   role:                 z.enum(['admin', 'manager', 'developer']),
   status:               z.enum(['invited', 'active', 'removed']),
   admin_notes:          z.string().nullable(),
@@ -221,7 +221,7 @@ export type RemoveMemberResponse = z.infer<typeof RemoveMemberResponseSchema>;
 /** Response for POST /memberships/:id/reinvite. */
 export const ReinviteResponseSchema = z.object({
   membership_id: z.string().uuid(),
-  email:         z.string().email(),
+  email:         z.string().email().nullable(),
   role:          z.enum(['admin', 'manager', 'developer']),
   expires_at:    z.string().datetime(),
   resent_count:  z.number().int(),

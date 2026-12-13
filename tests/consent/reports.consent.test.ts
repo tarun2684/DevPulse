@@ -100,6 +100,7 @@ const WS_ID = mkWorkspaceId(1);
 const PERIOD_DATE = '2026-06-14';
 
 const REPORT_ID = 'report-1-uuid' as ReportId;
+const ACTOR_USER_ID = 'actor-user-uuid' as UserId;
 
 /** Minimal in-memory ReportsRepository fake covering only what #buildReport / generateDailyReport touch. */
 class FakeReportsRepository {
@@ -183,11 +184,14 @@ class FakeReportsRepository {
       generated_at: null,
       created_at: new Date(),
       updated_at: new Date(),
+      artifact_url: null,
       metadata: { holiday: false, holidayReason: null, coveredDates: [], leave: [] },
       covered_dates: [],
       skip_reason: null,
+      deleted_at: null,
+      deleted_by_user_id: null,
     };
-    return this.reportRow;
+    return this.reportRow!;
   }
 
   async findById(id: ReportId, workspaceId: WorkspaceId): Promise<ReportRow | null> {
@@ -471,7 +475,7 @@ describe('GET /reports/:id — 3 roles (admin, manager, developer) see identical
 
   for (const role of roles) {
     it(`role=${role} reading GET /reports/:id sees the same sections (consent applied at generation, not read)`, async () => {
-      const detail = await service.getReportDetail(WS_ID, REPORT_ID);
+      const detail = await service.getReportDetail(WS_ID, REPORT_ID, ACTOR_USER_ID, false);
 
       const perMemberNames = detail.sections
         .filter(s => s.sectionKey === 'per_member')
@@ -560,7 +564,7 @@ describe('RELEASE-BLOCKING: per_member projection — 5 consent states × 3 role
         // Role-independence (Rules §4.2/§4.3): GET /reports/:id returns
         // identical sections for all 3 roles — consent was applied once at
         // generation time.
-        const detail = await service.getReportDetail(WS_ID, REPORT_ID);
+        const detail = await service.getReportDetail(WS_ID, REPORT_ID, ACTOR_USER_ID, false);
         void role;
 
         const perMemberSections = detail.sections.filter(s => s.sectionKey === 'per_member');
@@ -869,7 +873,7 @@ describe('RELEASE-BLOCKING: risk_flags body for project_concentration_risk — c
     const result = await service.generateDailyReport(WS_ID, PERIOD_DATE);
     expect(result.status).toBe('delivered');
 
-    const detail = await service.getReportDetail(WS_ID, REPORT_ID);
+    const detail = await service.getReportDetail(WS_ID, REPORT_ID, ACTOR_USER_ID, false);
     const riskFlagsSection = detail.sections.find(s => s.sectionKey === 'risk_flags')!;
     const flags = (riskFlagsSection.payload as { flags: Array<{ body: string; subjectName: string | null }> }).flags;
 
@@ -903,7 +907,7 @@ describe('RELEASE-BLOCKING: risk_flags body for project_concentration_risk — c
     const result = await service.generateDailyReport(WS_ID, PERIOD_DATE);
     expect(result.status).toBe('delivered');
 
-    const detail = await service.getReportDetail(WS_ID, REPORT_ID);
+    const detail = await service.getReportDetail(WS_ID, REPORT_ID, ACTOR_USER_ID, false);
     const riskFlagsSection = detail.sections.find(s => s.sectionKey === 'risk_flags')!;
     const flags = (riskFlagsSection.payload as { flags: Array<{ body: string }> }).flags;
 
@@ -943,7 +947,7 @@ describe('RELEASE-BLOCKING: risk_flags body for project_concentration_risk — c
     const result = await service.generateDailyReport(WS_ID, PERIOD_DATE);
     expect(result.status).toBe('delivered');
 
-    const detail = await service.getReportDetail(WS_ID, REPORT_ID);
+    const detail = await service.getReportDetail(WS_ID, REPORT_ID, ACTOR_USER_ID, false);
     const riskFlagsSection = detail.sections.find(s => s.sectionKey === 'risk_flags')!;
     const flags = (riskFlagsSection.payload as { flags: Array<{ body: string }> }).flags;
 
@@ -980,7 +984,7 @@ describe('RELEASE-BLOCKING: risk_flags body for project_concentration_risk — c
     const result = await service.generateDailyReport(WS_ID, PERIOD_DATE);
     expect(result.status).toBe('delivered');
 
-    const detail = await service.getReportDetail(WS_ID, REPORT_ID);
+    const detail = await service.getReportDetail(WS_ID, REPORT_ID, ACTOR_USER_ID, false);
     const riskFlagsSection = detail.sections.find(s => s.sectionKey === 'risk_flags')!;
     const flags = (riskFlagsSection.payload as { flags: Array<{ body: string }> }).flags;
 

@@ -17,6 +17,19 @@ services:
       interval: 2s
       timeout: 5s
       retries: 20
+  redis:
+    image: redis:7-alpine
+    container_name: devpulse-dev-redis
+    ports:
+      - "46379:6379"
+    volumes:
+      - devpulse_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
 
 volumes:
   devpulse_pgdata:
+  devpulse_redisdata:

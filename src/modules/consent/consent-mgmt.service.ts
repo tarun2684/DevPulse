@@ -39,7 +39,7 @@ import type {
 // Injected interfaces (no concrete imports — Rules §7.5)
 // ---------------------------------------------------------------------------
 
-/** Hashes a raw token string (Argon2id or bcrypt depending on env). */
+/** Hashes high-entropy invitation tokens with SHA-256, matching acceptance. */
 export interface TokenHasher {
   hash(raw: string): Promise<string>;
 }

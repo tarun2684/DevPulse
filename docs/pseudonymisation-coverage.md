@@ -8,45 +8,49 @@ When this flag is `true`, **every output surface** that displays a developer's
 real name must replace it with a deterministic pseudonym derived from the
 membership ID (e.g. `member_a8f3c1`).
 
-This document lists every surface, its implementation location, and the
-release-blocking test that verifies compliance.
+This is a source-level status audit. “Implemented” means the current service
+or controller applies a projection; it does not mean the endpoint is mounted
+or has an end-to-end HTTP test. The planned cross-cutting
+`tests/gdpr/pseudonymisation.test.ts` suite does not currently exist.
 
 ---
 
 ## Coverage Matrix
 
-| # | Surface | File | Pseudonymised? | Test |
-|---|---------|------|----------------|------|
-| 1 | Module 5 — Manager Daily Digest (per_member section) | `src/modules/reports/reports.service.ts` | ✅ | `tests/gdpr/pseudonymisation.test.ts` pm-01 |
-| 2 | Module 5 — Report delivery summary (recipientName) | `src/modules/reports/reports.service.ts:802` | ✅ | pm-02 |
-| 3 | Module 6 — Manager Weekly Summary (top_contributor) | `src/modules/reports/manager-weekly-summary.service.ts:267` | ✅ | pm-03 |
-| 4 | Module 6 — Manager Weekly Summary (most_improved) | `src/modules/reports/manager-weekly-summary.service.ts:318` | ✅ | pm-04 |
-| 5 | Module 6 — Team Heartbeat Summary (member labels) | `src/modules/reports/weekly-digest.service.ts:820` | ✅ | pm-05 |
-| 6 | Module 6 — Collaboration graph edges (reviewer/reviewee) | `src/modules/reports/weekly-digest.service.ts:1016` | ✅ | pm-06 |
-| 7 | Module 6 — Kudos summary (giver/receiver labels) | `src/modules/reports/weekly-digest.service.ts:1040` | ✅ | pm-07 |
-| 8 | Module 7 — Individual KPI dashboard (member name) | `src/modules/dashboard/dashboard.service.ts` | 🔲 **PENDING** | pm-08 |
-| 9 | Module 7 — Comparative view (developer labels) | `src/modules/dashboard/dashboard.service.ts` | 🔲 **PENDING** | pm-09 |
-| 10 | Module 7 — Leaderboard (badge labels) | `src/modules/dashboard/dashboard.service.ts` | 🔲 **PENDING** | pm-10 |
-| 11 | Module 8 — Anomaly listings (named developer flag) | `src/modules/anomaly/anomaly.service.ts` | 🔲 **PENDING** | pm-11 |
-| 12 | Module 8 — Anomaly notifications (payload names) | `src/modules/notifications/notifications.service.ts` | 🔲 **PENDING** | pm-12 |
-| 13 | Module 9 — Kudos (giver/target names in personal view) | `src/modules/developer/developer.service.ts` | 🔲 **PENDING** | pm-13 |
-| 14 | Module 9 — Week-in-code share image (name visible) | `src/modules/week-in-code/week-in-code.service.ts` | 🔲 **PENDING** | pm-14 |
-| 15 | Module 10 — Notification payloads (actor/subject names) | `src/modules/notifications/notifications.service.ts` | 🔲 **PENDING** | pm-15 |
-| 16 | Module 11 — Member list (full_name, email in admin view) | `src/modules/invitations/invitations.controller.ts:366` | ✅ | pm-16 |
-| 17 | Module 11 — Project member list (full_name, email) | `src/modules/projects/projects.service.ts:441` | ✅ | pm-17 |
-| 18 | Module 13 — CSV exports (developer column) | `src/modules/exports/exports.worker.ts:154` | ✅ | pm-18 |
-| 19 | Module 13 — PDF reports (section names) | `src/modules/exports/exports.worker.ts:160` | ✅ | pm-19 |
-| 20 | Module 13 — Shareable snapshots (frozen payload names) | `src/modules/snapshots/snapshots.service.ts` | 🔲 **PENDING** | pm-20 |
-| 21 | Module 15 — Collaboration graph (reviewer/reviewee) | `src/modules/teamhealth/collaboration-graph.service.ts` | 🔲 **PENDING** | pm-21 |
-| 22 | Module 15 — Workload balance insights (member labels) | `src/modules/teamhealth/workload-balance.service.ts` | 🔲 **PENDING** | pm-22 |
-| 23 | GDPR Export ZIP (user_profile.json) | `src/workers/gdpr/gdpr-export.worker.ts` | N/A (self-data) | — |
+| # | Surface | Current source status | Test / runtime status |
+|---|---------|-----------------------|-----------------------|
+| 1 | Manager daily digest, per-member payload | Implemented at report-detail serialization in `reports.service.ts` | Module-level coverage only; reports routes are not mounted |
+| 2 | Report delivery summary, recipient name | Implemented at report-detail serialization in `reports.service.ts` | No cross-cutting HTTP test; reports routes are not mounted |
+| 3 | Manager weekly summary, top contributor | Implemented in `manager-weekly-summary.service.ts` | Module-level tests; reports routes are not mounted |
+| 4 | Manager weekly summary, most improved | Implemented in `manager-weekly-summary.service.ts` | Module-level tests; reports routes are not mounted |
+| 5 | Weekly digest member labels | Implemented in `weekly-digest.service.ts` | Consent/unit tests exist; reports routes are not mounted |
+| 6 | Weekly digest collaboration labels | Implemented in `weekly-digest.service.ts` | No cross-cutting HTTP test; reports routes are not mounted |
+| 7 | Weekly digest kudos labels | Implemented in `weekly-digest.service.ts` | No cross-cutting HTTP test; reports routes are not mounted |
+| 8 | Individual KPI dashboard | No workspace pseudonym flag projection found | **Pending**; individual dashboard route is not mounted |
+| 9 | Comparative dashboard labels | No workspace pseudonym flag projection found | **Pending**; dashboard routes are not mounted |
+| 10 | Leaderboard labels | No workspace pseudonym flag projection found | **Pending**; dashboard routes are not mounted |
+| 11 | Anomaly listing subject identity | Response uses subject IDs, not display names; workspace pseudonym flag is not applied to IDs | Name pseudonymisation is N/A today; identity-redaction policy still needs review |
+| 12 | Anomaly notification names | No central workspace-flag projection found; notification callers own payload projection | **Pending / unverified**; notifications are not mounted |
+| 13 | Personal/team kudos names | `kudos.service.ts` returns giver/receiver display names without applying the workspace pseudonym flag | **Pending**; kudos routes are not mounted |
+| 14 | Week-in-code share image | Workspace pseudonym flag is not applied by `week-in-code.service.ts` | **Pending**; route is not mounted |
+| 15 | Notification actor/subject names | Service documents caller-side projection but does not enforce the workspace flag centrally | **Pending / unverified**; notifications are not mounted |
+| 16 | Member-management list/detail names/email | Mounted controllers use `pseudonymiseName` and null email when `workspace_flags.pseudonymise_names` is true; linked Git usernames are omitted from member detail/list | Runtime mounted; controller test covers member-list redaction; integration smoke includes the member response |
+| 17 | Project member list, name and email | Service nulls `full_name` and `email` when `workspace_flags.pseudonymise_names` is true | Route is mounted; service tests exist; full cross-cutting test remains absent |
+| 18 | Metrics CSV export | Uses consent aggregation but exports raw membership IDs for consented rows; does not apply `pseudonymise_names` | **Incomplete**; exports worker is not running |
+| 19 | PDF report export | Current renderer is a placeholder and only annotates output with the flag; no real report-name projection | **Not implemented**; exports worker is not running |
+| 20 | Shareable snapshot frozen payload | No flag projection found in snapshot creation/materialization | **Pending**; snapshots are not mounted |
+| 21 | Collaboration graph labels | Workspace flag forces pseudonyms; otherwise consent controls names | Unit tests exist; route is not mounted |
+| 22 | Workload balance insight | Prompt inputs are aggregate-only and contain no individual names | Name projection is not applicable to current output |
+| 23 | GDPR export of the requesting user's own profile | Self-data export | N/A |
+| 24 | Workspace invitation responses | Mounted invitation controllers null email fields when `workspace_flags.pseudonymise_names` is true | Runtime mounted; controller test covers create response redaction; no invitation-specific integration assertion |
 
 ---
 
 ## Pseudonymisation Algorithm
 
-When `pseudonymise_names = true`, a developer's display name MUST be replaced
-with a stable pseudonym derived deterministically from their membership ID:
+Where a surface emits a developer label and `pseudonymise_names = true`, the
+display name must be replaced with a stable pseudonym derived from the
+membership ID:
 
 ```typescript
 // Canonical pseudonymisation helper (src/shared/utils/pseudonymise.ts)
@@ -78,33 +82,24 @@ processing, but the API response projection always applies the flag.
 
 ## Pending surfaces (🔲) — Release gate
 
-Surfaces marked **PENDING** above must be implemented and covered by
-`tests/gdpr/pseudonymisation.test.ts` before the Module 14.6 release.
-
-The test for each pending surface follows this pattern:
+Rows marked **Pending** or **Incomplete** are not release-ready. The planned
+HTTP suite should be added only after the relevant route and adapter are
+mounted. Each test must make an authenticated request with the workspace flag
+enabled and assert that real names and email addresses do not appear in the
+serialized response.
 
 ```typescript
-it('pm-08 individual KPI dashboard: real name hidden when pseudonymise=true', async () => {
-  // Arrange: workspace with pseudonymise_names=true
-  // Act: call the dashboard endpoint for a consented developer
-  // Assert: response.data.fullName matches /^member_[0-9a-f]{8}$/
-  //          and does NOT contain the developer's real name
-});
+// Example only: use a real mounted endpoint and assert no real PII is present.
 ```
 
-No surface may be considered complete until its `pm-XX` test is green.
+The integration smoke covers the mounted member and consent-state responses
+with pseudonymisation enabled, and a controller test covers member-list
+redaction. There is still no dedicated cross-cutting request suite; pending
+surfaces must be tested when their routes and adapters are enabled. The
+mounted team KPI endpoints return anonymous aggregates only and do not expose
+developer labels.
 
 ---
 
-## Verified surfaces
-
-Surfaces marked ✅ are implemented and covered by existing tests in the
-respective module's test suite. The cross-cutting pseudonymisation test suite
-in `tests/gdpr/pseudonymisation.test.ts` adds a **sample-request test** for
-each — issuing a real HTTP request with `pseudonymise_names=true` and asserting
-that no real name appears in the response body.
-
----
-
-*Last updated: 2026-07-13*  
+*Last updated: 2026-11-19*
 *Owner: Backend Lead (PRD §14.6, Rules §4.10.3)*

@@ -103,8 +103,7 @@ export class TeamPulseController {
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       res.status(400).json(buildErrorEnvelope(
-        'VALIDATION_ERROR',
-        issue?.message ?? 'Invalid query parameters.',
+        new AppError('VALIDATION_ERROR', { reason: issue?.message ?? 'Invalid query parameters.' }),
         req.correlationId,
       ));
       return;
@@ -119,8 +118,7 @@ export class TeamPulseController {
     // (pattern used by all workspace-scoped routes — anomaly, insights, etc.)
     if (!req.workspaceMembership || req.workspaceMembership.workspaceId !== workspaceId) {
       res.status(403).json(buildErrorEnvelope(
-        'FORBIDDEN',
-        'Not a member of this workspace.',
+        new AppError('FORBIDDEN_ROLE', { reason: 'Not a member of this workspace.' }),
         req.correlationId,
       ));
       return;

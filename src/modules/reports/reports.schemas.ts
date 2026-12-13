@@ -398,9 +398,28 @@ export const ReportRiskFlagsPayloadSchema = z.object({
  * { "sectionKey": "header", "ordinal": 0, "payload": { "...": "ReportHeaderPayloadSchema" } }
  */
 export const ReportSectionSchema = z.object({
-  sectionKey: z.enum(['header', 'per_member', 'aggregate', 'project_summary', 'highlight', 'risk_flags']),
+  sectionKey: z.enum([
+    'header',
+    'per_member',
+    'aggregate',
+    'project_summary',
+    'highlight',
+    'risk_flags',
+    'weekly_team_summary',
+    'weekly_per_member',
+    'weekly_aggregate',
+    'weekly_highlight',
+    'weekly_heartbeat',
+    'weekly_manager_velocity',
+    'weekly_manager_top_contributor',
+    'weekly_manager_most_improved',
+    'weekly_manager_project_momentum',
+    'weekly_manager_pr_health',
+    'weekly_manager_wow_chart',
+    'weekly_workload_balance',
+  ]),
   ordinal:    z.number().int(),
-  payload:    z.record(z.unknown()),
+  payload:    z.record(z.string(), z.unknown()),
 });
 export type ReportSection = z.infer<typeof ReportSectionSchema>;
 
@@ -627,7 +646,7 @@ export const RegenerateReportsResponseSchema = z.object({
   queued: z.array(z.object({
     periodDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     reportId:   z.string().uuid(),
-    status:     z.enum(['pending', 'generating', 'delivered', 'failed']),
+    status:     z.enum(['pending', 'generating', 'delivered', 'failed', 'skipped', 'deleted']),
   })),
 });
 export type RegenerateReportsResponse = z.infer<typeof RegenerateReportsResponseSchema>;

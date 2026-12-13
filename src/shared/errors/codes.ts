@@ -97,6 +97,7 @@ export const ERROR_CODES = {
 
   // ── RBAC ──────────────────────────────────────────────────────────────────
   FORBIDDEN_ROLE:           { http: 403, message: 'Your role does not permit this action.' },
+  SSRF_BLOCKED:             { http: 403, message: 'The requested network destination is not allowed.' },
 
   // ── Consent (Rules §4) ────────────────────────────────────────────────────
   /**
@@ -667,6 +668,10 @@ export const ERROR_CODES = {
    * OR caller is not allowed to know").
    */
   NOTIFICATION_NOT_FOUND:   { http: 404, message: 'Notification not found.' },
+  SUBSCRIPTION_ALREADY_EXISTS: {
+    http: 409,
+    message: 'A subscription already exists for this user, project, and report type.',
+  },
 
   /**
    * The push token id does not exist or belongs to a different user.

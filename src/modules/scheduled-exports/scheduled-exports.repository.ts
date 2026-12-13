@@ -10,7 +10,7 @@
 import { readFileSync }               from 'node:fs';
 import { fileURLToPath }              from 'node:url';
 import { join, dirname }              from 'node:path';
-import type { DatabaseClient, DatabaseTransaction } from '../../shared/db/types.js';
+import type { DatabaseClient } from '../../shared/db/types.js';
 import type { WorkspaceId, UserId }   from '../../shared/types/branded.js';
 import type {
   ScheduledExportKind,
@@ -74,10 +74,10 @@ export class ScheduledExportsRepository {
 
   /** INSERT a new schedule row. Must be called inside a transaction (audit writes alongside). */
   async insert(
-    tx: DatabaseTransaction,
+    tx: DatabaseClient,
     params: InsertScheduledExportParams,
   ): Promise<ScheduledExportRow> {
-    const rows = await tx.query<ScheduledExportRow>(INSERT_SCHEDULED_EXPORT, [
+    const { rows } = await tx.query<ScheduledExportRow>(INSERT_SCHEDULED_EXPORT, [
       params.workspace_id,
       params.created_by_user_id,
       params.kind,
@@ -94,7 +94,7 @@ export class ScheduledExportsRepository {
     id:          ScheduledExportId,
     workspaceId: WorkspaceId,
   ): Promise<ScheduledExportRow | null> {
-    const rows = await this.db.query<ScheduledExportRow>(SELECT_SCHEDULED_EXPORT_BY_ID, [
+    const { rows } = await this.db.query<ScheduledExportRow>(SELECT_SCHEDULED_EXPORT_BY_ID, [
       id,
       workspaceId,
     ]);
@@ -103,7 +103,8 @@ export class ScheduledExportsRepository {
 
   /** List all schedules for a workspace (active + inactive), newest first. */
   async listForWorkspace(workspaceId: WorkspaceId): Promise<ScheduledExportRow[]> {
-    return this.db.query<ScheduledExportRow>(LIST_SCHEDULED_EXPORTS, [workspaceId]);
+    const { rows } = await this.db.query<ScheduledExportRow>(LIST_SCHEDULED_EXPORTS, [workspaceId]);
+    return rows;
   }
 
   /**
@@ -112,7 +113,7 @@ export class ScheduledExportsRepository {
    * Must be called inside a transaction.
    */
   async update(
-    tx:    DatabaseTransaction,
+    tx:    DatabaseClient,
     id:    ScheduledExportId,
     workspaceId:    WorkspaceId,
     fields: {
@@ -124,7 +125,7 @@ export class ScheduledExportsRepository {
       next_run_at:     Date;
     },
   ): Promise<ScheduledExportRow | null> {
-    const rows = await tx.query<ScheduledExportRow>(UPDATE_SCHEDULED_EXPORT, [
+    const { rows } = await tx.query<ScheduledExportRow>(UPDATE_SCHEDULED_EXPORT, [
       id,
       workspaceId,
       fields.recipient_email,
@@ -139,11 +140,11 @@ export class ScheduledExportsRepository {
 
   /** Hard-delete. Returns deleted id or null if not found. */
   async deleteById(
-    tx:          DatabaseTransaction,
+    tx:          DatabaseClient,
     id:          ScheduledExportId,
     workspaceId: WorkspaceId,
   ): Promise<ScheduledExportId | null> {
-    const rows = await tx.query<{ id: ScheduledExportId }>(DELETE_SCHEDULED_EXPORT, [
+    const { rows } = await tx.query<{ id: ScheduledExportId }>(DELETE_SCHEDULED_EXPORT, [
       id,
       workspaceId,
     ]);
@@ -156,15 +157,16 @@ export class ScheduledExportsRepository {
    * Must be called inside a transaction that was started by the caller.
    */
   async findDue(
-    tx:  DatabaseTransaction,
+    tx:  DatabaseClient,
     now: Date,
   ): Promise<ScheduledExportRow[]> {
-    return tx.query<ScheduledExportRow>(SELECT_DUE_SCHEDULED_EXPORTS, [now]);
+    const { rows } = await tx.query<ScheduledExportRow>(SELECT_DUE_SCHEDULED_EXPORTS, [now]);
+    return rows;
   }
 
   /** Records the outcome of a run and advances next_run_at. */
   async updateRunResult(
-    tx:          DatabaseTransaction,
+    tx:          DatabaseClient,
     id:          ScheduledExportId,
     lastRunAt:   Date,
     status:      'success' | 'failed',

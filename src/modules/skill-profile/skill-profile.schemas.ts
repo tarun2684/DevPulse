@@ -151,8 +151,7 @@ export type ShareUpdateResponse = z.infer<typeof ShareUpdateResponseSchema>;
  */
 export const UpdateShareBodySchema = z.object({
   sharedWithManager: z.boolean({
-    required_error: 'sharedWithManager is required',
-    invalid_type_error: 'sharedWithManager must be a boolean',
+    message: 'sharedWithManager must be a boolean',
   }),
 });
 

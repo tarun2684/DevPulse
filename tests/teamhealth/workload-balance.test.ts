@@ -256,7 +256,14 @@ describe('source_data_ref aggregate-only', () => {
     await service.assess(WS_ID, PERIOD);
 
     const [call] = insertInsight.mock.calls;
-    const ref = (call as [{ sourceDataRef: { weeklyAggregates: unknown[]; projectConcentrations: Array<{ project_name: string }> } }])[0].sourceDataRef;
+    const ref = (call as [{
+      sourceDataRef: {
+        value: {
+          weeklyAggregates: unknown[];
+          projectConcentrations: Array<{ project_name: string }>;
+        };
+      };
+    }])[0].sourceDataRef.value;
 
     // weeklyAggregates rows must be present
     expect(ref.weeklyAggregates).toHaveLength(SAMPLE_WEEKLY_ROWS.length);
@@ -272,7 +279,9 @@ describe('source_data_ref aggregate-only', () => {
     await service.assess(WS_ID, PERIOD);
 
     const [call] = insertInsight.mock.calls;
-    const ref = (call as [{ sourceDataRef: { weeklyAggregates: Array<Record<string, unknown>> } }])[0].sourceDataRef;
+    const ref = (call as [{
+      sourceDataRef: { value: { weeklyAggregates: Array<Record<string, unknown>> } };
+    }])[0].sourceDataRef.value;
 
     for (const row of ref.weeklyAggregates) {
       expect(Object.keys(row)).not.toContain('membership_id');

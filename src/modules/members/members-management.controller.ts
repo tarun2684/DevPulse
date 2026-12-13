@@ -28,6 +28,7 @@ import { AppError, buildErrorEnvelope }  from '../../shared/errors/codes.js';
 import type { Request, Response }        from '../http/types.js';
 import type { MembersManagementService } from './members-management.service.js';
 import type { MembershipId, WorkspaceId, UserId } from '../../shared/types/branded.js';
+import { pseudonymiseEmail, pseudonymiseName } from '../../shared/utils/pseudonymise.js';
 import {
   MemberListQuerySchema,
   PatchMemberBodySchema,
@@ -70,7 +71,15 @@ export async function listMembers(
   const query           = MemberListQuerySchema.parse(req.query);
 
   const result = await service.listMembers(workspaceId as WorkspaceId, query);
-  res.status(200).json(result);
+  const items = req.workspace.pseudonymise_names
+    ? result.items.map((item) => ({
+        ...item,
+        full_name: pseudonymiseName(item.membership_id),
+        email: pseudonymiseEmail(item.email),
+        platform_usernames: [],
+      }))
+    : result.items;
+  res.status(200).json({ ...result, items });
 }
 
 // ---------------------------------------------------------------------------
@@ -98,7 +107,14 @@ export async function getMember(
     membershipId as MembershipId,
     workspaceId,
   );
-  res.status(200).json(result);
+  res.status(200).json(req.workspace.pseudonymise_names
+    ? {
+        ...result,
+        full_name: pseudonymiseName(result.membership_id),
+        email: pseudonymiseEmail(result.email),
+        platform_usernames: [],
+      }
+    : result);
 }
 
 // ---------------------------------------------------------------------------
@@ -203,7 +219,9 @@ export async function reinviteMember(
     workspaceId,
     actorUserId,
   );
-  res.status(200).json(result);
+  res.status(200).json(req.workspace.pseudonymise_names
+    ? { ...result, email: pseudonymiseEmail(result.email) }
+    : result);
 }
 
 // ---------------------------------------------------------------------------
@@ -274,7 +292,7 @@ export async function logLeave(
 
   // Developers may only log leave for themselves
   if (actorRole !== 'admin' && membershipId !== (req.activeMembership.membershipId as string)) {
-    throw new AppError('FORBIDDEN');
+    throw new AppError('FORBIDDEN_ROLE');
   }
 
   const result = await service.logLeave(
@@ -311,7 +329,7 @@ export async function listLeave(
 
   // Developers may only view their own leave
   if (actorRole !== 'admin' && membershipId !== (req.activeMembership.membershipId as string)) {
-    throw new AppError('FORBIDDEN');
+    throw new AppError('FORBIDDEN_ROLE');
   }
 
   const result = await service.listLeave(

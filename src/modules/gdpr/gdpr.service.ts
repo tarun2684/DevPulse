@@ -31,7 +31,7 @@
 
 import { AppError }                from '../../shared/errors/codes.js';
 import type { DatabaseTransaction } from '../../shared/db/types.js';
-import type { UserId }             from '../../shared/types/branded.js';
+import type { UserId, WorkspaceId } from '../../shared/types/branded.js';
 import type { GdprRepository }     from './gdpr.repository.js';
 import type { AuditRepository }    from '../audit/audit.repository.js';
 import type {
@@ -252,7 +252,7 @@ export class GdprService {
    * RBAC: admin only (enforced at controller level).
    */
   async acknowledgeDpa(
-    workspaceId: string,
+    workspaceId: WorkspaceId,
     actorUserId: UserId,
     dpaVersion:  string,
   ): Promise<DpaAcknowledgedResponse> {

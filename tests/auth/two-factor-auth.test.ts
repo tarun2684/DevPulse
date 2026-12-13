@@ -33,9 +33,10 @@ import { TotpChallengeStore }                   from '../../src/modules/auth/tot
 import { TotpService }                          from '../../src/modules/auth/totp.service.js';
 import type { TotpRepository }                  from '../../src/modules/auth/totp.repository.js';
 import type { SessionsRepository }              from '../../src/modules/auth/sessions.repository.js';
-import type { UsersRepository }                 from '../../src/modules/auth/users.repository.js';
+import type { UsersRepository, UserPublicRow, UserAuthRow, MembershipSummaryRow } from '../../src/modules/auth/users.repository.js';
 import type { AuditRepository }                 from '../../src/modules/audit/audit.repository.js';
 import type { TotpNotificationEnqueuer }        from '../../src/modules/auth/totp.service.js';
+import type { WorkspaceId, UserId } from '../../src/shared/types/branded.js';
 
 // ── Test KMS key (32 bytes, deterministic) ────────────────────────────────────
 
@@ -64,7 +65,7 @@ interface FakeRecoveryCode {
   created_at:     Date;
 }
 
-class FakeTotpRepository implements TotpRepository {
+class FakeTotpRepository implements Partial<TotpRepository> {
   readonly states     = new Map<string, FakeTotpState>();
   readonly recovery   = new Map<string, FakeRecoveryCode[]>();
   readonly workspaceRoles = new Map<string, string[]>();
@@ -162,14 +163,14 @@ class FakeTotpRepository implements TotpRepository {
   async getMembersWithoutTotpForRoles(
     workspaceId: string,
     roles: string[],
-  ): Promise<Array<{ user_id: string; role: string }>> {
+  ): Promise<Array<{ user_id: UserId; role: string }>> {
     // In the fake, workspaceRoles maps workspaceId → array of {user_id, role}
     const members = this.workspaceRoles.get(workspaceId) ?? [];
-    const out: Array<{ user_id: string; role: string }> = [];
+    const out: Array<{ user_id: UserId; role: string }> = [];
     for (const entry of members as unknown as Array<{ user_id: string; role: string }>) {
       if (roles.includes(entry.role)) {
         const state = this.states.get(entry.user_id);
-        if (!state?.totp_secret_enc) out.push(entry);
+        if (!state?.totp_secret_enc) out.push({ user_id: entry.user_id as UserId, role: entry.role });
       }
     }
     return out;
@@ -215,18 +216,18 @@ class FakeUsersRepository implements Partial<UsersRepository> {
     });
   }
 
-  async findById(id: string): Promise<unknown> {
-    return this.users.get(id) ?? null;
+  async findById(id: UserId): Promise<UserPublicRow | null> {
+    return (this.users.get(id) ?? null) as UserPublicRow | null;
   }
 
-  async findByEmail(email: string): Promise<unknown> {
+  async findByEmail(email: string): Promise<UserAuthRow | null> {
     for (const u of this.users.values()) {
-      if (u.email === email) return u;
+      if (u.email === email) return u as unknown as UserAuthRow;
     }
     return null;
   }
 
-  async findMemberships(_userId: string): Promise<unknown[]> {
+  async findMemberships(_userId: UserId): Promise<MembershipSummaryRow[]> {
     return [];
   }
 }
@@ -491,7 +492,7 @@ describe('tfa-04  Workspace enforcement: manager blocked after grace expires', (
   it('setEnforcement notifies members without 2FA and sets grace deadline', async () => {
     const { service, totpRepo, usersRepo, notifier } = makeService();
 
-    const wsId    = 'ws-001';
+    const wsId = 'ws-001' as WorkspaceId;
     const adminId = makeUserId(30);
     const mgr1    = makeUserId(31);
     const mgr2    = makeUserId(32);
@@ -513,7 +514,7 @@ describe('tfa-04  Workspace enforcement: manager blocked after grace expires', (
 
     const result = await service.setEnforcement(
       wsId,
-      adminId as unknown as import('../../src/shared/types/branded.js').UserId,
+      adminId as unknown as UserId,
       ['manager'],
     );
 
@@ -531,13 +532,13 @@ describe('tfa-04  Workspace enforcement: manager blocked after grace expires', (
 
   it('developer is rejected from the enforced role set', async () => {
     const { service } = makeService();
-    const wsId    = 'ws-002';
+    const wsId    = 'ws-002' as WorkspaceId;
     const adminId = makeUserId(33);
 
     await expect(
       service.setEnforcement(
         wsId,
-        adminId as unknown as import('../../src/shared/types/branded.js').UserId,
+        adminId as unknown as UserId,
         ['developer'],
       ),
     ).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' });

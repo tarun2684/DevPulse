@@ -133,13 +133,13 @@ describe('ProjectKpiQuerySchema', () => {
   it('rejects to < from', () => {
     const r = ProjectKpiQuerySchema.safeParse({ from: '2026-06-18', to: '2026-06-01' });
     expect(r.success).toBe(false);
-    expect(r.error?.errors[0]?.message).toMatch(/to.*must.*from|from.*to/i);
+    expect(r.error?.issues[0]?.message).toMatch(/to.*must.*from|from.*to/i);
   });
 
   it('rejects range > 365 days', () => {
     const r = ProjectKpiQuerySchema.safeParse({ from: '2025-01-01', to: '2026-06-18' });
     expect(r.success).toBe(false);
-    expect(r.error?.errors[0]?.message).toMatch(/365/);
+    expect(r.error?.issues[0]?.message).toMatch(/365/);
   });
 
   it('rejects malformed date', () => {

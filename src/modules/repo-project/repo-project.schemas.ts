@@ -137,6 +137,7 @@ export const ProjectListResponseSchema = z.object({
   items:      z.array(ProjectDetailSchema),
   nextCursor: z.string().nullable(),
 });
+export type ProjectListResponse = z.infer<typeof ProjectListResponseSchema>;
 
 export const CreateProjectResponseSchema = z.object({
   project: ProjectDetailSchema,

@@ -248,7 +248,7 @@ export class ReportSettingsController {
     if (err instanceof AppError) {
       const status =
         err.code === 'NOT_FOUND'         ? 404 :
-        err.code === 'CONFLICT'          ? 409 :
+        err.code === 'SUBSCRIPTION_ALREADY_EXISTS' ? 409 :
         err.code === 'VALIDATION_ERROR'  ? 400 :
         500;
       res.status(status).json({ error: err.code, details: err.details });

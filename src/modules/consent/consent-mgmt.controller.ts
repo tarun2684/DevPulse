@@ -28,6 +28,7 @@ import type { Request, Response }    from '../http/types.js';
 import type { ConsentMgmtService }   from './consent-mgmt.service.js';
 import type { MembershipId, WorkspaceId, UserId } from '../../shared/types/branded.js';
 import { ConsentListQuerySchema }    from './consent-mgmt.schemas.js';
+import { pseudonymiseEmail, pseudonymiseName } from '../../shared/utils/pseudonymise.js';
 
 // ── Path param schemas ────────────────────────────────────────────────────────
 
@@ -57,7 +58,14 @@ export async function listConsentStates(
   const query           = ConsentListQuerySchema.parse(req.query);
 
   const result = await service.listConsentStates(workspaceId as WorkspaceId, query);
-  res.status(200).json(result);
+  const items = req.workspace.pseudonymise_names
+    ? result.items.map((item) => ({
+        ...item,
+        full_name: pseudonymiseName(item.membership_id),
+        email: pseudonymiseEmail(item.email),
+      }))
+    : result.items;
+  res.status(200).json({ ...result, items });
 }
 
 /**
@@ -93,7 +101,9 @@ export async function resendConsentInvitation(
     workspaceId,
     actorUserId,
   );
-  res.status(200).json(result);
+  res.status(200).json(req.workspace.pseudonymise_names
+    ? { ...result, email: pseudonymiseEmail(result.email) }
+    : result);
 }
 
 /**
@@ -125,14 +135,17 @@ export async function getConsentAudit(
 
   // Dual RBAC: admin can view any membership; non-admin only their own
   if (actorRole !== 'admin' && membershipId !== actorMembershipId) {
-    throw new AppError('FORBIDDEN');
+    throw new AppError('FORBIDDEN_ROLE');
   }
 
   const result = await service.getConsentAuditTimeline(
     membershipId as MembershipId,
     workspaceId,
   );
-  res.status(200).json(result);
+  const items = req.workspace.pseudonymise_names
+    ? result.items.map((item) => ({ ...item, actor_full_name: null }))
+    : result.items;
+  res.status(200).json({ ...result, items });
 }
 
 // ── Error handler ────────────────────────────────────────────────────────────

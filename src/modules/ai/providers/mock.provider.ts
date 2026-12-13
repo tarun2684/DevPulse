@@ -30,6 +30,8 @@ import type {
   ScopedQueryData,
   NLAnswer,
   NLIntentClassification,
+  GoalEncouragementContext,
+  GoalEncouragement,
   Insight,
   IntentTag,
 } from '../llm-provider.interface.js';
@@ -337,6 +339,14 @@ export class MockProvider implements LLMProvider {
     return insights;
   }
 
+  async generateNarrative(
+    _prompt: string,
+    _maxTokens: number,
+    _temperature?: number,
+  ): Promise<string> {
+    return 'The team is making progress through collaboration and shared context.';
+  }
+
   async generateWeeklyNarrative(ctx: NarrativeContext): Promise<NarrativeResult> {
     return {
       narrative: `This week you made ${ctx.weekly.commits} commits across ${ctx.weekly.activeDays} active days.`,
@@ -344,6 +354,15 @@ export class MockProvider implements LLMProvider {
         ? 'Consider reviewing a teammate\'s pull request next week.'
         : 'Keep up your review participation.',
       confidence: 'medium',
+    };
+  }
+
+  async generateGoalEncouragement(ctx: GoalEncouragementContext): Promise<GoalEncouragement> {
+    return {
+      note: ctx.onTrack
+        ? 'You are on track with your goal. Keep up a steady, sustainable pace.'
+        : 'Every step counts toward your goal. Keep going at a sustainable pace.',
+      confidence: 'high',
     };
   }
 

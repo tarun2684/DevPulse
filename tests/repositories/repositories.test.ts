@@ -221,7 +221,7 @@ function makeGitLabClient(): GitLabClient {
   } as unknown as GitLabClient;
 }
 
-async function withTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
+async function withTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
   return fn({});
 }
 
@@ -240,7 +240,7 @@ function makeService(opts: {
   auditRepo?:   FakeAuditRepository;
   vault?:       FakeVault;
   githubClient?: GitHubClient;
-  plan?:        Parameters<typeof StubPlanResolver>[0];
+  plan?:        ConstructorParameters<typeof StubPlanResolver>[0];
 } = {}) {
   const integration = makeIntegrationRow();
   const intRepo     = opts.intRepo ?? new FakeIntegrationsRepository();

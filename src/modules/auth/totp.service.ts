@@ -38,7 +38,7 @@ import {
 import { verifyPassword }            from '../../shared/utils/password.js';
 import { TotpLockoutStore }          from '../../shared/http/auth-rate-limit.js';
 import type { DatabaseTransaction }  from '../../shared/db/types.js';
-import type { UserId }               from '../../shared/types/branded.js';
+import type { UserId, WorkspaceId }  from '../../shared/types/branded.js';
 import type { TotpRepository }       from './totp.repository.js';
 import type { TotpChallengeStore }   from './totp-challenge.store.js';
 import type { SessionsRepository }   from './sessions.repository.js';
@@ -524,7 +524,7 @@ export class TotpService {
    * not yet enabled 2FA, and enqueues Module 10 notifications.
    */
   async setEnforcement(
-    workspaceId:  string,
+    workspaceId:  WorkspaceId,
     actorUserId:  UserId,
     newRoles:     string[],
   ): Promise<TwoFaEnforcementResponse> {

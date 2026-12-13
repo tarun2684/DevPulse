@@ -22,7 +22,7 @@
 
 import type { Job, Queue }              from 'bullmq';
 import type { Pool }                    from 'pg';
-import { stripSourceCode }             from '../data-storage/payload-stripper.js';
+import { stripSourceCode }             from './payload-stripper.js';
 import { TokenBucket }                 from '../../shared/http/token-bucket.js';
 import type { SyncStatusRepository }   from './sync-status.repository.js';
 import type { SyncStatusService, PollJobData } from './sync-status.service.js';
@@ -30,6 +30,7 @@ import type { RawEventsRepository }    from './raw-events.repository.js';
 import type { GitHubClient }           from '../integrations/github.client.js';
 import type { GitLabClient }           from '../integrations/gitlab.client.js';
 import type { NormalizeJobData }       from './normalization.worker.js';
+import { toWorkspaceId }              from '../../shared/types/branded.js';
 
 export interface PollingWorkerDeps {
   pool:             Pool;
@@ -217,7 +218,7 @@ async function pollGitHub(
       });
 
       const raw = await rawEventsRepo.insert({
-        workspaceId, repositoryId: repo.id, integrationId: repo.integration_id,
+        workspaceId: toWorkspaceId(workspaceId), repositoryId: repo.id, integrationId: repo.integration_id,
         platform: 'github', eventType: 'push', eventHeader: 'push',
         platformEventId: `poll:commit:${commit.sha}`,
         rawPayload: payload, receivedAt: new Date(),
@@ -247,7 +248,7 @@ async function pollGitHub(
       });
 
       const raw = await rawEventsRepo.insert({
-        workspaceId, repositoryId: repo.id, integrationId: repo.integration_id,
+        workspaceId: toWorkspaceId(workspaceId), repositoryId: repo.id, integrationId: repo.integration_id,
         platform: 'github', eventType: 'pull_request', eventHeader: 'pull_request',
         platformEventId: `poll:pr:${pr.number}:${prAction}`,
         rawPayload: payload, receivedAt: new Date(),
@@ -294,7 +295,7 @@ async function pollGitLab(
       });
 
       const raw = await rawEventsRepo.insert({
-        workspaceId, repositoryId: repo.id, integrationId: repo.integration_id,
+        workspaceId: toWorkspaceId(workspaceId), repositoryId: repo.id, integrationId: repo.integration_id,
         platform: 'gitlab', eventType: 'push', eventHeader: 'Push Hook',
         platformEventId: `poll:commit:${commit.id}`,
         rawPayload: payload, receivedAt: new Date(),
@@ -324,7 +325,7 @@ async function pollGitLab(
       });
 
       const raw = await rawEventsRepo.insert({
-        workspaceId, repositoryId: repo.id, integrationId: repo.integration_id,
+        workspaceId: toWorkspaceId(workspaceId), repositoryId: repo.id, integrationId: repo.integration_id,
         platform: 'gitlab', eventType: 'merge_request', eventHeader: 'Merge Request Hook',
         platformEventId: `poll:mr:${mr.iid}:${action}`,
         rawPayload: payload, receivedAt: new Date(),

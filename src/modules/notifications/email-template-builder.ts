@@ -52,6 +52,30 @@ function strong(text: string): string {
   return `<strong>${text}</strong>`;
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, character => {
+    switch (character) {
+      case '&': return '&amp;';
+      case '<': return '&lt;';
+      case '>': return '&gt;';
+      case '"': return '&quot;';
+      default: return '&#39;';
+    }
+  });
+}
+
+export function buildPlainTextEmailTemplate(
+  subject: string,
+  body: string,
+  workspaceLogoUrl: string | undefined,
+): EmailTemplate {
+  return {
+    subject,
+    htmlBody: htmlWrap(escapeHtml(subject), p(escapeHtml(body)), workspaceLogoUrl),
+    textBody: body,
+  };
+}
+
 export function buildEmailTemplate(
   type:             NotificationType | string,
   payload:          Record<string, unknown>,
@@ -124,6 +148,40 @@ export function buildEmailTemplate(
                        p(`Log in to view and respond.`);
       const textBody = `${payload['giver_name'] ?? 'A teammate'} gave you kudos in DevPulse!\n\nLog in to view and respond.`;
       return { subject, htmlBody: htmlWrap(subject, bodyHtml, workspaceLogoUrl), textBody };
+    }
+
+    case 'scheduled_export_delivered': {
+      const kind = String(payload['kind'] ?? 'scheduled export');
+      const downloadUrl = typeof payload['download_url'] === 'string'
+        ? payload['download_url']
+        : '';
+      const expiresAt = String(payload['expires_at'] ?? '');
+      let safeDownloadUrl: string | undefined;
+      try {
+        const parsedUrl = new URL(downloadUrl);
+        if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+          safeDownloadUrl = escapeHtml(downloadUrl);
+        }
+      } catch {
+        safeDownloadUrl = undefined;
+      }
+
+      const subject = `DevPulse: Scheduled ${kind} export is ready`;
+      const downloadLink = safeDownloadUrl
+        ? `<p><a href="${safeDownloadUrl}">Download your export</a></p>`
+        : p('Your scheduled export is ready.');
+      const expiry = expiresAt ? `The download link expires at ${expiresAt}.` : '';
+      const bodyHtml = p(`Your scheduled ${strong(escapeHtml(kind))} export is ready.`) +
+                       downloadLink +
+                       (expiry ? p(escapeHtml(expiry)) : '');
+      const textBody = safeDownloadUrl
+        ? `Your scheduled ${kind} export is ready.\n\nDownload: ${downloadUrl}${expiry ? `\n${expiry}` : ''}`
+        : `Your scheduled ${kind} export is ready.`;
+      return {
+        subject,
+        htmlBody: htmlWrap(escapeHtml(subject), bodyHtml, workspaceLogoUrl),
+        textBody,
+      };
     }
 
     default: {

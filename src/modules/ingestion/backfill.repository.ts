@@ -6,6 +6,7 @@
  */
 
 import type { Pool, PoolClient } from 'pg';
+import type { WorkspaceId } from '../../shared/types/branded.js';
 
 export type BackfillStatus   = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type BackfillTrigger  = 'auto' | 'manual';
@@ -13,7 +14,7 @@ export type BackfillPlatform = 'github' | 'gitlab';
 
 export interface BackfillJobRow {
   id:                         string;
-  workspace_id:               string;
+  workspace_id:               WorkspaceId;
   repository_id:              string;
   integration_id:             string;
   platform:                   BackfillPlatform;
@@ -45,7 +46,7 @@ export interface BackfillJobRow {
 }
 
 export interface CreateBackfillJobInput {
-  workspaceId:    string;
+  workspaceId:    WorkspaceId;
   repositoryId:   string;
   integrationId:  string;
   platform:       BackfillPlatform;

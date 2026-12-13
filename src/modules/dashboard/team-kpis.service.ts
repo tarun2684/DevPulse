@@ -257,13 +257,7 @@ export class TeamKpisService {
   async #generateNarrativeWithRetry(prompt: string): Promise<string | null> {
     for (let attempt = 0; attempt < LLM_RETRY_LIMIT; attempt++) {
       try {
-        const response = await this.llm.complete({
-          prompt,
-          max_tokens: 120,
-          temperature: 0.3,
-        });
-
-        const narrative = response.text.trim();
+        const narrative = (await this.llm.generateNarrative(prompt, 120, 0.3)).trim();
         if (passesToneGuardrail(narrative)) {
           return narrative;
         }

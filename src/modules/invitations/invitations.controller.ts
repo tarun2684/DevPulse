@@ -30,6 +30,7 @@ import { UpdateConsentBodySchema }    from '../consent/consent.schemas.js';
 import type {
   WorkspaceId, MembershipId, InvitationId, UserId,
 } from '../../shared/types/branded.js';
+import { pseudonymiseEmail } from '../../shared/utils/pseudonymise.js';
 
 // ---------------------------------------------------------------------------
 // Path param schemas  (Rules §8.3.2 — validate path params separately)
@@ -90,10 +91,15 @@ export async function createInvitations(
     body,
   );
 
+  const results = req.workspace.pseudonymise_names
+    ? result.results.map((entry) => entry.ok
+        ? { ...entry, email: null, data: { ...entry.data, email: null } }
+        : { ...entry, email: null })
+    : result.results;
   const allOk    = result.results.every(r => r.ok);
   const anyOk    = result.results.some(r => r.ok);
   const status   = allOk ? 201 : anyOk ? 207 : 400;
-  res.status(status).json(result);
+  res.status(status).json({ ...result, results });
 }
 
 // ---------------------------------------------------------------------------
@@ -127,7 +133,10 @@ export async function listInvitations(
     page_size,
     parsedCursor,
   );
-  res.status(200).json(result);
+  const items = req.workspace.pseudonymise_names
+    ? result.items.map((item) => ({ ...item, email: pseudonymiseEmail(item.email) }))
+    : result.items;
+  res.status(200).json({ ...result, items });
 }
 
 // ---------------------------------------------------------------------------
@@ -198,7 +207,9 @@ export async function revokeInvitation(
     workspaceId,
     actorUserId,
   );
-  res.status(200).json(result);
+  res.status(200).json(req.workspace.pseudonymise_names
+    ? { ...result, email: pseudonymiseEmail(result.email) }
+    : result);
 }
 
 // ---------------------------------------------------------------------------
@@ -229,7 +240,9 @@ export async function resendInvitation(
     workspaceId,
     actorUserId,
   );
-  res.status(200).json(result);
+  res.status(200).json(req.workspace.pseudonymise_names
+    ? { ...result, email: pseudonymiseEmail(result.email) }
+    : result);
 }
 
 // ---------------------------------------------------------------------------
@@ -262,7 +275,10 @@ export async function getConsent(
     }
   }
 
-  const state = await consentService.getConsentState(membershipId as MembershipId);
+  const state = await consentService.getConsentState(
+    membershipId as MembershipId,
+    req.activeMembership.workspaceId,
+  );
   if (!state) throw new AppError('MEMBERSHIP_NOT_FOUND');
 
   res.status(200).json({
@@ -311,6 +327,9 @@ export async function updateConsent(
 
   // Enforce developer-only (Rules §4.4.1 — reject any role that is not developer)
   if (req.activeMembership.role !== 'developer') {
+    throw new AppError('CONSENT_SELF_ONLY');
+  }
+  if (req.activeMembership.membershipId !== membershipId) {
     throw new AppError('CONSENT_SELF_ONLY');
   }
 

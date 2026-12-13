@@ -63,18 +63,18 @@ const STRIPPED_SENTINEL = '[SOURCE_CODE_STRIPPED]';
  * const safe = stripSourceCode(githubPushPayload);
  * await rawEventsRepo.insert({ raw_payload: safe, ... });
  */
-export function stripSourceCode(payload: unknown): unknown {
+export function stripSourceCode<T>(payload: T): T {
   if (payload === null || payload === undefined) return payload;
 
   if (typeof payload === 'string') {
     // Size guard: replace large strings regardless of key name
-    return payload.length > SIZE_LIMIT_BYTES ? STRIPPED_SENTINEL : payload;
+    return (payload.length > SIZE_LIMIT_BYTES ? STRIPPED_SENTINEL : payload) as T;
   }
 
   if (typeof payload !== 'object') return payload;
 
   if (Array.isArray(payload)) {
-    return payload.map(stripSourceCode);
+    return payload.map(stripSourceCode) as T;
   }
 
   // Object — strip known keys, recurse into values
@@ -90,7 +90,7 @@ export function stripSourceCode(payload: unknown): unknown {
     }
     result[key] = stripSourceCode(value);
   }
-  return result;
+  return result as T;
 }
 
 // ---------------------------------------------------------------------------

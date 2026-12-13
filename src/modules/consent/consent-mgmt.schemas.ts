@@ -39,7 +39,7 @@ export const ConsentListQuerySchema = z.object({
     .string()
     .transform(Number)
     .pipe(z.number().int().min(1).max(100))
-    .default('50'),
+    .default(50),
 });
 
 export type ConsentListQuery = z.infer<typeof ConsentListQuerySchema>;
@@ -102,7 +102,7 @@ export const ConsentListItemSchema = z.object({
   membership_id:            z.string().uuid(),
   user_id:                  z.string().uuid(),
   full_name:                z.string(),
-  email:                    z.string(),
+  email:                    z.string().nullable(),
   role:                     z.enum(['admin', 'manager', 'developer']),
   membership_status:        z.enum(['invited', 'active', 'removed']),
   member_since:             z.string().datetime(),
@@ -151,7 +151,7 @@ export type ConsentListResponse = z.infer<typeof ConsentListResponseSchema>;
  */
 export const ResendConsentInvitationResponseSchema = z.object({
   membership_id: z.string().uuid(),
-  email:         z.string().email(),
+  email:         z.string().email().nullable(),
   expires_at:    z.string().datetime(),
   resent_count:  z.number().int().min(1),
   resent_at:     z.string().datetime(),
@@ -180,9 +180,9 @@ export const ConsentAuditEntrySchema = z.object({
   action_type:     z.string(),
   actor_user_id:   z.string().uuid().nullable(),
   actor_full_name: z.string().nullable(),
-  prior_state:     z.record(z.unknown()).nullable(),
-  new_state:       z.record(z.unknown()).nullable(),
-  metadata:        z.record(z.unknown()),
+  prior_state:     z.record(z.string(), z.unknown()).nullable(),
+  new_state:       z.record(z.string(), z.unknown()).nullable(),
+  metadata:        z.record(z.string(), z.unknown()),
   created_at:      z.string().datetime(),
 });
 

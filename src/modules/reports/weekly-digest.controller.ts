@@ -112,6 +112,7 @@ export async function listWeeklyDigests(
   req:          Request,
   res:          Response,
   reportsRepo:  ReportsRepository,
+  retentionMonths = 12,
 ): Promise<void> {
   const role = req.activeMembership.role;
   if (role !== 'manager' && role !== 'admin') {
@@ -120,10 +121,17 @@ export async function listWeeklyDigests(
 
   const { workspaceId } = WorkspaceIdParam.parse(req.params);
   const { cursor, pageSize } = ListWeeklyQuery.parse(req.query);
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - retentionMonths);
 
   const result = await reportsRepo.listForWorkspace(
     workspaceId as WorkspaceId,
-    { type: 'weekly', cursorPeriodDate: cursor, pageSize },
+    {
+      type: 'weekly',
+      cursorPeriodDate: cursor,
+      retentionCutoffDate: cutoff.toISOString().slice(0, 10),
+      pageSize,
+    },
   );
 
   res.status(200).json(result);
@@ -320,7 +328,7 @@ export async function getWeeklyNarrativePersonal(
   // Manager/admin: enforce ai_narrative_consent.
   if (viewerRole !== 'developer') {
     const subject = await membershipsRepo.findWithConsent(
-      membershipId as MembershipId, workspaceId as WorkspaceId,
+      membershipId as MembershipId,
     );
     if (!subject) throw new AppError('REPORT_NOT_FOUND', {});
     if (!subject.ai_narrative_consent) {
@@ -420,7 +428,7 @@ export async function listWeeklyNarrativeHistory(
 
   if (viewerRole !== 'developer') {
     const subject = await membershipsRepo.findWithConsent(
-      membershipId as MembershipId, workspaceId as WorkspaceId,
+      membershipId as MembershipId,
     );
     if (!subject) throw new AppError('REPORT_NOT_FOUND', {});
     if (!subject.ai_narrative_consent) {

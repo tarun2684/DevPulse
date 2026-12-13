@@ -10,7 +10,8 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve }      from 'node:path';
-import type { PoolClient, Pool } from 'pg';
+import type { Pool } from 'pg';
+import type { DatabaseClient } from '../../shared/db/types.js';
 import type { WorkspaceId, UserId } from '../../shared/types/branded.js';
 import type { SnapshotScope, ViewKind } from './snapshots.schemas.js';
 
@@ -90,7 +91,7 @@ export class SnapshotsRepository {
   /** Insert a new snapshot. Caller provides a tx client for transactional audit. */
   async insert(
     params: InsertSnapshotParams,
-    tx: PoolClient,
+    tx: DatabaseClient,
   ): Promise<SnapshotFullRow> {
     const { rows } = await tx.query<SnapshotFullRow>(INSERT_SNAPSHOT, [
       params.workspaceId,
@@ -123,7 +124,7 @@ export class SnapshotsRepository {
     id:          SnapshotId,
     workspaceId: WorkspaceId,
     newExpiresAt: Date,
-    tx:          PoolClient,
+    tx:          DatabaseClient,
   ): Promise<SnapshotManagementRow | null> {
     const { rows } = await tx.query<SnapshotManagementRow>(UPDATE_EXTEND, [
       id,
@@ -139,7 +140,7 @@ export class SnapshotsRepository {
   async revoke(
     id:          SnapshotId,
     workspaceId: WorkspaceId,
-    tx:          PoolClient,
+    tx:          DatabaseClient,
   ): Promise<{ id: string; revoked_at: Date } | null> {
     const { rows } = await tx.query<{ id: string; revoked_at: Date }>(UPDATE_REVOKED, [
       id,
@@ -154,7 +155,7 @@ export class SnapshotsRepository {
   async deleteById(
     id:          SnapshotId,
     workspaceId: WorkspaceId,
-    tx:          PoolClient,
+    tx:          DatabaseClient,
   ): Promise<string | null> {
     const { rows } = await tx.query<{ id: string }>(DELETE_SNAPSHOT, [
       id,

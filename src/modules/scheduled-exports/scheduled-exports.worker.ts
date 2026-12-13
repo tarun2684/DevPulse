@@ -38,14 +38,16 @@
  *   §12.5  — propagates correlationId, logs start/end/outcome.
  */
 
-import type { Job, Queue }               from 'bullmq';
+import type { Job, Queue, QueueEvents }  from 'bullmq';
 import type { DatabaseTransaction }      from '../../shared/db/types.js';
 import type { WorkspaceId, UserId }      from '../../shared/types/branded.js';
 import type { PlanResolver }             from '../../shared/billing/plan-limits.js';
+import { AppError }                      from '../../shared/errors/codes.js';
 import { getCapabilities }               from '../billing/plans.js';
 import type { AuditRepository }          from '../audit/audit.repository.js';
 import { AuditActionType }               from '../audit/types.js';
 import type { ExportsService, ExportJobData } from '../exports/exports.service.js';
+import { ExportScopeSchema }               from '../exports/exports.schemas.js';
 import type { NotificationsService }     from '../notifications/notifications.service.js';
 import { NotificationType }              from '../notifications/types.js';
 import type {
@@ -70,7 +72,8 @@ export interface ScheduledExportsWorkerDeps {
   notificationsService:  NotificationsService;
   planResolver:          PlanResolver;
   exportsQueue:          Queue<ExportJobData>;
-  withTransaction:       <T>(fn: (tx: DatabaseTransaction) => Promise<T>) => Promise<T>;
+  exportQueueEvents:     QueueEvents;
+  withTransaction:       DatabaseTransaction;
   getWorkspaceTimezone:  (workspaceId: WorkspaceId) => Promise<string>;
   logger: {
     info:  (m: string, ctx?: object) => void;
@@ -126,15 +129,16 @@ async function processSingleSchedule(
     const nextRunAt  = computeNextRunAt(schedule.frequency, tz, now);
 
     await deps.withTransaction(async (tx) => {
-      await deps.auditRepo.insert(tx, {
-        workspace_id:  workspaceId,
-        actor_user_id: null, // system action
-        action_type:   AuditActionType.SCHEDULED_EXPORT_SKIPPED_PLAN,
-        target_type:   'scheduled_export',
-        target_id:     schedule.id,
-        prior_state:   null,
-        new_state:     { reason: 'plan_downgraded', currentPlan: plan },
-      });
+      await deps.auditRepo.insert({
+        workspaceId,
+        actorUserId: null,
+        actionType: AuditActionType.SCHEDULED_EXPORT_SKIPPED_PLAN,
+        targetType: 'scheduled_export',
+        targetId: schedule.id,
+        priorState: null,
+        newState: { reason: 'plan_downgraded', currentPlan: plan },
+        metadata: {},
+      }, tx);
 
       await deps.scheduledExportsRepo.updateRunResult(
         tx,
@@ -153,13 +157,14 @@ async function processSingleSchedule(
 
   // Merge the persisted scope filters (projectId, membershipId) with the
   // computed date window to form a full one-shot export scope.
-  const onDemandScope = {
-    kind:         schedule.kind,
+  const onDemandScope = ExportScopeSchema.parse({
+    ...schedule.scope,
     fromDate,
     toDate,
-    projectId:    (schedule.scope as Record<string, unknown>).projectId   as string | undefined,
-    membershipId: (schedule.scope as Record<string, unknown>).membershipId as string | undefined,
-  };
+  });
+  if (onDemandScope.kind !== schedule.kind) {
+    throw new AppError('INTERNAL_ERROR', { reason: 'Scheduled export kind does not match its saved scope.' });
+  }
 
   // ── 3. Enqueue export_jobs row via ExportsService ─────────────────────────
   let exportJobId: string;
@@ -168,7 +173,7 @@ async function processSingleSchedule(
       workspaceId,
       // System-triggered exports attribute to the schedule creator; null if creator deleted
       (schedule.created_by_user_id ?? workspaceId) as UserId,
-      { kind: schedule.kind, scope: onDemandScope as never },
+      onDemandScope,
     );
     exportJobId = result.exportJobId;
   } catch (err) {
@@ -223,9 +228,12 @@ async function processSingleSchedule(
   const recipientEmail    = schedule.recipient_email;
   const scheduledExportId = schedule.id;
 
-  deps.exportsQueue.once('completed', async (job) => {
-    if (job.id !== exportJobId) return;
+  const onCompleted = async (event: { jobId: string; returnvalue: string }) => {
+    if (event.jobId !== exportJobId) return;
+    deps.exportQueueEvents.off('completed', onCompleted);
+    deps.exportQueueEvents.off('failed', onFailed);
     try {
+      const returnvalue = JSON.parse(event.returnvalue) as { downloadUrl?: string; expiresAt?: string };
       await deps.notificationsService.enqueueExternalEmail({
         type:         NotificationType.SCHEDULED_EXPORT_DELIVERED,
         workspaceId,
@@ -235,8 +243,8 @@ async function processSingleSchedule(
           scheduled_export_id:  scheduledExportId,
           export_job_id:        exportJobId,
           kind:                 schedule.kind,
-          download_url:         (job.returnvalue as { downloadUrl?: string })?.downloadUrl ?? '',
-          expires_at:           (job.returnvalue as { expiresAt?: string })?.expiresAt ?? '',
+          download_url:         returnvalue.downloadUrl ?? '',
+          expires_at:           returnvalue.expiresAt ?? '',
         },
       });
     } catch (err) {
@@ -246,10 +254,12 @@ async function processSingleSchedule(
         error: String(err),
       });
     }
-  });
+  };
 
-  deps.exportsQueue.once('failed', async (job) => {
-    if (!job || job.id !== exportJobId) return;
+  const onFailed = async (event: { jobId: string; failedReason: string }) => {
+    if (event.jobId !== exportJobId) return;
+    deps.exportQueueEvents.off('completed', onCompleted);
+    deps.exportQueueEvents.off('failed', onFailed);
     if (!schedule.created_by_user_id) return;
     try {
       await deps.notificationsService.enqueue({
@@ -260,13 +270,16 @@ async function processSingleSchedule(
           workspace_id:         workspaceId,
           scheduled_export_id:  scheduledExportId,
           kind:                 schedule.kind,
-          error_summary:        (job.failedReason ?? 'Export job failed.').slice(0, 500),
+          error_summary:        event.failedReason.slice(0, 500),
         },
       });
     } catch (err) {
       deps.logger.warn('scheduled_export.failure_notif_failed', { error: String(err) });
     }
-  });
+  };
+
+  deps.exportQueueEvents.on('completed', onCompleted);
+  deps.exportQueueEvents.on('failed', onFailed);
 
   return 'enqueued';
 }

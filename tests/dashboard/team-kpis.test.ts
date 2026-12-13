@@ -66,7 +66,7 @@ describe('TeamKpiQuerySchema', () => {
   it('accepts valid from/to + project_id', () => {
     const r = TeamKpiQuerySchema.safeParse({
       from: '2026-06-01', to: '2026-06-18',
-      project_id: '12345678-1234-1234-1234-123456789012',
+      project_id: '12345678-1234-4234-8234-123456789012',
     });
     expect(r.success).toBe(true);
   });
@@ -213,7 +213,7 @@ describe('TeamKpisService — intent distribution normalisation', () => {
 
     expect(dist.feature).toBe(3);
     // unknown_key should not appear on the typed object
-    expect((dist as Record<string, unknown>)['unknown_key']).toBeUndefined();
+    expect((dist as unknown as Record<string, unknown>)['unknown_key']).toBeUndefined();
   });
 });
 
@@ -383,14 +383,13 @@ describe('TeamKpisService — Today\'s Pulse narrative fallback', () => {
     // Always returns a string that fails the tone guardrail (mock passesToneGuardrail
     // indirectly: if the actual guardrail passes "ok text" this is a canary test).
     // We simulate failure by making LLM always throw.
-    const llm = {
-      complete: vi.fn().mockRejectedValue(new Error('fail')),
-    } as unknown as import('../../src/shared/llm/llm-provider.js').LLMProvider;
+    const generateNarrative = vi.fn().mockRejectedValue(new Error('fail'));
+    const llm = { generateNarrative } as unknown as import('../../src/shared/llm/llm-provider.js').LLMProvider;
 
     const svc = new TeamKpisService({ repo, redis: fakeRedis, llm });
     const res = await svc.getTodayPulse('ws-1' as WorkspaceId, 'UTC');
 
-    expect(llm.complete).toHaveBeenCalledTimes(2); // LLM_RETRY_LIMIT = 2
+    expect(generateNarrative).toHaveBeenCalledTimes(2); // LLM_RETRY_LIMIT = 2
     expect(res.narrative).toBeNull();
   });
 });

@@ -73,6 +73,7 @@ import type { TeamAggregatesRepository }      from '../metrics/team-aggregates.r
 import type { InsightsRepository }     from '../ai/insights.repository.js';
 import type { AiGateService }          from '../ai/ai-gate.service.js';
 import type { LLMProvider }            from '../ai/llm-provider.interface.js';
+import type { NarrativeContext }       from '../ai/llm-provider.interface.js';
 import type { ProviderFactory }        from '../ai/providers/provider-factory.js';
 import { passesToneGuardrail }         from '../ai/tone-guardrail.js';
 import type {
@@ -240,11 +241,11 @@ export class WeeklyDigestService {
     );
 
     // Team aggregate for the week.
-    const teamAgg = await this.teamAggRepo.findForPeriod(workspaceId, 'weekly', weekStart);
+    const teamAgg = await this.teamAggRepo.findByWorkspaceAndPeriod(workspaceId, 'weekly', weekStart);
 
     // Previous week's team aggregate for velocity comparison.
     const prevWeekStart = addDays(weekStart, -7);
-    const prevTeamAgg = await this.teamAggRepo.findForPeriod(workspaceId, 'weekly', prevWeekStart);
+    const prevTeamAgg = await this.teamAggRepo.findByWorkspaceAndPeriod(workspaceId, 'weekly', prevWeekStart);
 
     // Per-member weekly aggregates and CCS scores.
     const memberWeeklyData = await this.#loadMemberWeeklyData(
@@ -252,7 +253,7 @@ export class WeeklyDigestService {
     );
 
     // Insights for the week (inactivity flags, anomalies used in heartbeat).
-    const weekInsights = await this.insightsRepo.listInsights(workspaceId, {
+    const weekInsights = await this.insightsRepo.listForWorkspace(workspaceId, {
       fromDate: weekStart,
       toDate:   digestDate,
       pageSize: 200,
@@ -380,11 +381,11 @@ export class WeeklyDigestService {
     workspaceId:       WorkspaceId;
     weekStart:         string;
     digestDate:        string;
-    teamAgg:           Awaited<ReturnType<TeamAggregatesRepository['findForPeriod']>>;
-    prevTeamAgg:       Awaited<ReturnType<TeamAggregatesRepository['findForPeriod']>>;
+    teamAgg:           Awaited<ReturnType<TeamAggregatesRepository['findByWorkspaceAndPeriod']>>;
+    prevTeamAgg:       Awaited<ReturnType<TeamAggregatesRepository['findByWorkspaceAndPeriod']>>;
     members:           Awaited<ReturnType<MembershipsRepository['listWithConsentForWorkspace']>>;
     memberWeeklyData:  MemberWeeklyData;
-    weekInsights:      Awaited<ReturnType<InsightsRepository['listInsights']>>;
+    weekInsights:      Awaited<ReturnType<InsightsRepository['listForWorkspace']>>;
     aiTeamSummary:     string | null;
     aiTeamConfidence:  'high' | 'medium' | 'low' | null;
     teamSyncMode:      'in_sync' | 'parallel' | 'mixed' | null;
@@ -393,9 +394,6 @@ export class WeeklyDigestService {
     collabGraphEdges:  Array<{ reviewer_membership_id: string; author_membership_id: string; review_count: number }>;
     coveredDates:      string[];
   }): Promise<Array<[string, Record<string, unknown>]>> {
-    // TeamAggregatesRepository.findForPeriod does not exist — the correct
-    // method is findByWorkspaceAndPeriod. The type reference above is kept
-    // for shape compatibility; the actual calls in #build use the correct name.
     const {
       plan, workspaceId, weekStart, digestDate, teamAgg, prevTeamAgg,
       members, memberWeeklyData, aiTeamSummary, aiTeamConfidence,
@@ -543,7 +541,7 @@ export class WeeklyDigestService {
       const settings = await this.reportSettingsRepo.findSettings(workspaceId);
       const sectionEnabled = settings?.weekly_sections?.['workload_balance'] !== false;
       if (sectionEnabled) {
-        const [workloadInsight] = await this.insightsRepo.listInsights(workspaceId, {
+        const [workloadInsight] = await this.insightsRepo.listForWorkspace(workspaceId, {
           subjectType: 'team',
           subjectId:   workspaceId,
           type:        'workload_balance',
@@ -875,7 +873,7 @@ export class WeeklyDigestService {
   }
 
   #computeTeamSyncMode(
-    teamAgg: Awaited<ReturnType<TeamAggregatesRepository['findForPeriod']>>,
+    teamAgg: Awaited<ReturnType<TeamAggregatesRepository['findByWorkspaceAndPeriod']>>,
   ): 'in_sync' | 'parallel' | 'mixed' | null {
     if (!teamAgg) return null;
     const density = teamAgg.collaboration_density ?? 0;
@@ -885,7 +883,7 @@ export class WeeklyDigestService {
   }
 
   #computeTeamEnergyComponents(
-    teamAgg: Awaited<ReturnType<TeamAggregatesRepository['findForPeriod']>>,
+    teamAgg: Awaited<ReturnType<TeamAggregatesRepository['findByWorkspaceAndPeriod']>>,
     data:    MemberWeeklyData,
   ): {
     score:              number | null;
@@ -933,7 +931,7 @@ export class WeeklyDigestService {
   }
 
   #computeSyncAssessment(
-    teamAgg:  Awaited<ReturnType<TeamAggregatesRepository['findForPeriod']>>,
+    teamAgg:  Awaited<ReturnType<TeamAggregatesRepository['findByWorkspaceAndPeriod']>>,
     syncMode: 'in_sync' | 'parallel' | 'mixed' | null,
   ): string | null {
     if (!teamAgg || syncMode === null) return null;
@@ -1242,8 +1240,8 @@ export class WeeklyDigestService {
     workspaceName: string,
     weekStart:    string,
     weekEnd:      string,
-    teamAgg:      Awaited<ReturnType<TeamAggregatesRepository['findForPeriod']>>,
-    prevTeamAgg:  Awaited<ReturnType<TeamAggregatesRepository['findForPeriod']>>,
+    teamAgg:      Awaited<ReturnType<TeamAggregatesRepository['findByWorkspaceAndPeriod']>>,
+    prevTeamAgg:  Awaited<ReturnType<TeamAggregatesRepository['findByWorkspaceAndPeriod']>>,
     members:      Awaited<ReturnType<MembershipsRepository['listWithConsentForWorkspace']>>,
   ) {
     // For the team narrative we use developer label = workspace name (team-level).
@@ -1280,7 +1278,7 @@ export class WeeklyDigestService {
 
   #renderNarrativePrompt(
     template:         string,
-    ctx:              ReturnType<WeeklyDigestService['#buildNarrativeContext']>,
+    ctx:              NarrativeContext,
     detectedPatterns: string[],
   ): string {
     const patternText = detectedPatterns.length > 0
@@ -1324,8 +1322,8 @@ export class WeeklyDigestService {
     template: string,
     args: {
       ws:           Awaited<ReturnType<WorkspacesRepository['findById']>> & {};
-      teamAgg:      Awaited<ReturnType<TeamAggregatesRepository['findForPeriod']>>;
-      prevTeamAgg:  Awaited<ReturnType<TeamAggregatesRepository['findForPeriod']>>;
+      teamAgg:      Awaited<ReturnType<TeamAggregatesRepository['findByWorkspaceAndPeriod']>>;
+      prevTeamAgg:  Awaited<ReturnType<TeamAggregatesRepository['findByWorkspaceAndPeriod']>>;
       weekStart:    string;
       digestDate:   string;
       members:      Awaited<ReturnType<MembershipsRepository['listWithConsentForWorkspace']>>;

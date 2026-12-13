@@ -31,12 +31,12 @@ import { AppError }        from '../../src/shared/errors/codes.js';
 // Helpers
 // ---------------------------------------------------------------------------
 
-const WS_ID   = '00000000-0000-0000-0000-000000000001';
-const MID_1   = '10000000-0000-0000-0000-000000000001';
-const MID_2   = '10000000-0000-0000-0000-000000000002';
-const MID_3   = '10000000-0000-0000-0000-000000000003';
-const PROJ_1  = '20000000-0000-0000-0000-000000000001';
-const PROJ_2  = '20000000-0000-0000-0000-000000000002';
+const WS_ID   = '00000000-0000-4000-8000-000000000001';
+const MID_1   = '10000000-0000-4000-8000-000000000001';
+const MID_2   = '10000000-0000-4000-8000-000000000002';
+const MID_3   = '10000000-0000-4000-8000-000000000003';
+const PROJ_1  = '20000000-0000-4000-8000-000000000001';
+const PROJ_2  = '20000000-0000-4000-8000-000000000002';
 const FROM    = '2026-06-01';
 const TO      = '2026-06-18';  // 18 cal days, 14 working Mon-Fri
 
@@ -100,8 +100,8 @@ describe('CompareDevelopersQuerySchema', () => {
 
   it('accepts max 5 developers', () => {
     const ids = [MID_1, MID_2, MID_3,
-      '30000000-0000-0000-0000-000000000001',
-      '30000000-0000-0000-0000-000000000002',
+      '30000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000002',
     ].join(',');
     const r = CompareDevelopersQuerySchema.safeParse({ ids, from: FROM, to: TO });
     expect(r.success).toBe(true);
@@ -114,9 +114,9 @@ describe('CompareDevelopersQuerySchema', () => {
 
   it('rejects more than 5 developers', () => {
     const ids = [MID_1, MID_2, MID_3,
-      '30000000-0000-0000-0000-000000000001',
-      '30000000-0000-0000-0000-000000000002',
-      '30000000-0000-0000-0000-000000000003',
+      '30000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000002',
+      '30000000-0000-4000-8000-000000000003',
     ].join(',');
     const r = CompareDevelopersQuerySchema.safeParse({ ids, from: FROM, to: TO });
     expect(r.success).toBe(false);
@@ -166,8 +166,8 @@ describe('CompareProjectsQuerySchema', () => {
 
   it('rejects more than 3 projects', () => {
     const ids = [PROJ_1, PROJ_2,
-      '20000000-0000-0000-0000-000000000003',
-      '20000000-0000-0000-0000-000000000004',
+      '20000000-0000-4000-8000-000000000003',
+      '20000000-0000-4000-8000-000000000004',
     ].join(',');
     const r = CompareProjectsQuerySchema.safeParse({ ids, from: FROM, to: TO });
     expect(r.success).toBe(false);

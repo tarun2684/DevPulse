@@ -214,7 +214,7 @@ class FakeGitLabClient implements Partial<GitLabClient> {
   }
 }
 
-async function withTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
+async function withTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
   return fn({});
 }
 
@@ -587,7 +587,7 @@ describe('Error code catalogue — integration codes', () => {
 
   for (const [code, status] of cases) {
     it(`${code} is ${status}`, () => {
-      expect(new AppError(code as Parameters<typeof AppError>[0]).status).toBe(status);
+      expect(new AppError(code as ConstructorParameters<typeof AppError>[0]).status).toBe(status);
     });
   }
 });

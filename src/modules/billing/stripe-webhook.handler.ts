@@ -15,7 +15,9 @@
  */
 
 import type { Queue }                    from 'bullmq';
-import type { DatabaseClient }           from '../../shared/db/types.js';
+import { z }                             from 'zod';
+import type { DatabaseTransaction }      from '../../shared/db/types.js';
+import { AppError }                      from '../../shared/errors/codes.js';
 import type { BillingRepository }        from './billing.repository.js';
 import type { InvoiceRepository }        from './invoice.repository.js';
 import type { StripeWebhookRepository }  from './stripe-webhook.repository.js';
@@ -32,7 +34,7 @@ const GRACE_PERIOD_DAYS = 3;
 // ---------------------------------------------------------------------------
 
 export interface StripeWebhookHandlerDeps {
-  db:              DatabaseClient;
+  withTransaction: DatabaseTransaction;
   billingRepo:     BillingRepository;
   invoiceRepo:     InvoiceRepository;
   webhookRepo:     StripeWebhookRepository;
@@ -76,6 +78,35 @@ interface StripeInvoiceObject {
   attempt_count:     number;
   last_finalization_error: { message: string } | null;
 }
+
+const StripeSubscriptionObjectSchema = z.object({
+  id: z.string(),
+  customer: z.string(),
+  status: z.string(),
+  items: z.object({
+    data: z.array(z.object({ price: z.object({ id: z.string() }) })),
+  }),
+  current_period_start: z.number(),
+  current_period_end: z.number(),
+  trial_end: z.number().nullable(),
+  cancel_at_period_end: z.boolean(),
+  metadata: z.record(z.string(), z.string()),
+});
+
+const StripeInvoiceObjectSchema = z.object({
+  id: z.string(),
+  customer: z.string(),
+  subscription: z.string().nullable(),
+  amount_paid: z.number(),
+  currency: z.string(),
+  status: z.string(),
+  hosted_invoice_url: z.string().nullable(),
+  invoice_pdf: z.string().nullable(),
+  period_start: z.number(),
+  period_end: z.number(),
+  attempt_count: z.number(),
+  last_finalization_error: z.object({ message: z.string() }).nullable(),
+});
 
 // ---------------------------------------------------------------------------
 // Handler
@@ -140,7 +171,7 @@ export class StripeWebhookHandler {
   // ── customer.subscription.created / customer.subscription.updated ──────────
 
   private async handleSubscriptionUpsert(event: StripeEventRaw): Promise<void> {
-    const sub = event.data.object as StripeSubscriptionObject;
+    const sub = StripeSubscriptionObjectSchema.parse(event.data.object);
 
     const workspaceId = await this.deps.webhookRepo.findWorkspaceByCustomer(sub.customer);
     if (!workspaceId) {
@@ -160,7 +191,7 @@ export class StripeWebhookHandler {
     const periodEnd   = new Date(sub.current_period_end * 1000);
     const trialEnd    = sub.trial_end ? new Date(sub.trial_end * 1000) : null;
 
-    await this.deps.db.transaction(async (tx: DatabaseClient) => {
+    await this.deps.withTransaction(async (tx) => {
       await this.deps.billingRepo.update(workspaceId, {
         plan,
         status,
@@ -197,7 +228,7 @@ export class StripeWebhookHandler {
   // ── customer.subscription.deleted ─────────────────────────────────────────
 
   private async handleSubscriptionDeleted(event: StripeEventRaw): Promise<void> {
-    const sub = event.data.object as StripeSubscriptionObject;
+    const sub = StripeSubscriptionObjectSchema.parse(event.data.object);
 
     const workspaceId = await this.deps.webhookRepo.findWorkspaceByCustomer(sub.customer);
     if (!workspaceId) {
@@ -207,7 +238,7 @@ export class StripeWebhookHandler {
       return;
     }
 
-    await this.deps.db.transaction(async (tx: DatabaseClient) => {
+    await this.deps.withTransaction(async (tx) => {
       await this.deps.billingRepo.update(workspaceId, {
         plan:                 'free',
         status:               'canceled',
@@ -244,7 +275,7 @@ export class StripeWebhookHandler {
   // ── invoice.paid ──────────────────────────────────────────────────────────
 
   private async handleInvoicePaid(event: StripeEventRaw): Promise<void> {
-    const inv = event.data.object as StripeInvoiceObject;
+    const inv = StripeInvoiceObjectSchema.parse(event.data.object);
 
     const workspaceId = await this.deps.webhookRepo.findWorkspaceByCustomer(inv.customer);
     if (!workspaceId) {
@@ -254,7 +285,7 @@ export class StripeWebhookHandler {
       return;
     }
 
-    await this.deps.db.transaction(async (tx: DatabaseClient) => {
+    await this.deps.withTransaction(async (tx) => {
       const now = new Date();
 
       await this.deps.invoiceRepo.insert({
@@ -323,7 +354,7 @@ export class StripeWebhookHandler {
   // ── invoice.payment_failed ────────────────────────────────────────────────
 
   private async handleInvoicePaymentFailed(event: StripeEventRaw, now: Date = new Date()): Promise<void> {
-    const inv = event.data.object as StripeInvoiceObject;
+    const inv = StripeInvoiceObjectSchema.parse(event.data.object);
 
     const workspaceId = await this.deps.webhookRepo.findWorkspaceByCustomer(inv.customer);
     if (!workspaceId) {
@@ -338,7 +369,7 @@ export class StripeWebhookHandler {
     let failedCount: number;
     let notifType: 'PAYMENT_FAILED_GRACE' | 'PAYMENT_FAILED_DOWNGRADE';
 
-    await this.deps.db.transaction(async (tx: DatabaseClient) => {
+    await this.deps.withTransaction(async (tx) => {
       failedCount = await this.deps.invoiceRepo.countFailedAttempts(workspaceId, tx);
       const nextAttemptNumber = failedCount + 1;
 
@@ -466,14 +497,19 @@ export class StripeWebhookHandler {
   private normalizeSubscriptionStatus(
     stripeStatus:         string,
     cancelAtPeriodEnd:    boolean,
-  ): 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete' {
+  ): 'active' | 'trialing' | 'past_due' | 'canceled' {
     if (cancelAtPeriodEnd && stripeStatus === 'active') return 'active';
     switch (stripeStatus) {
       case 'active':    return 'active';
       case 'trialing':  return 'trialing';
       case 'past_due':  return 'past_due';
       case 'canceled':  return 'canceled';
-      default:          return 'incomplete';
+      case 'incomplete':
+      case 'incomplete_expired':
+      case 'unpaid':
+        return 'past_due';
+      default:
+        throw new AppError('STRIPE_API_ERROR', { reason: 'Unsupported Stripe subscription status.', stripeStatus });
     }
   }
 

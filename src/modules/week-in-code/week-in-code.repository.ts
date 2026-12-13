@@ -103,7 +103,7 @@ export class WeekInCodeRepository {
     objectKey:          string,
     signedUrl:          string,
     signedUrlExpiresAt: Date,
-    client:             DatabaseTransaction,
+    client:             DatabaseClient,
   ): Promise<ShareRow> {
     const result = await client.query<ShareRow>(
       Q.insertShare,

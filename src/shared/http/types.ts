@@ -12,21 +12,75 @@ import type {
   Request as ExpressRequest,
   Response as ExpressResponse,
 } from 'express';
-import type { UserId, WorkspaceId } from '../types/branded.js';
+import type { MembershipId, Role, UserId, WorkspaceId } from '../types/branded.js';
 
 export interface AuthenticatedUser {
   userId:    UserId;
   sessionId: string;
+  id:        UserId;
 }
 
 export interface WorkspaceContext {
-  id:       WorkspaceId;
-  timezone: string;
+  id:                  WorkspaceId;
+  timezone:            string;
+  retention_months:    number;
+  pseudonymise:        boolean;
+  pseudonymise_names:  boolean;
+}
+
+export interface ActiveMembershipContext {
+  id:           MembershipId;
+  membershipId: MembershipId;
+  userId:       UserId;
+  user_id:      UserId;
+  workspaceId:  WorkspaceId;
+  role:         Role;
+}
+
+export interface AuthenticatedSession {
+  userId:    UserId;
+  sessionId: string;
+  email:     string;
 }
 
 export interface Request extends ExpressRequest {
-  user:      AuthenticatedUser;
-  workspace: WorkspaceContext;
+  user:             AuthenticatedUser;
+  workspace:        WorkspaceContext;
+  activeMembership: ActiveMembershipContext;
+  session:          AuthenticatedSession;
+  workspaceMembership: ActiveMembershipContext;
+  membershipRole:   Role;
+  membershipId:     MembershipId;
+  userId:           UserId;
+  viewer: {
+    membershipId: MembershipId;
+    userId:       UserId;
+    role:          Role;
+    workspaceId:   WorkspaceId;
+  };
+  correlationId:    string;
 }
 
 export type Response = ExpressResponse;
+
+declare global {
+  namespace Express {
+    interface Request {
+      user: AuthenticatedUser;
+      workspace: WorkspaceContext;
+      session: AuthenticatedSession;
+      activeMembership: ActiveMembershipContext;
+      workspaceMembership: ActiveMembershipContext;
+      membershipRole: Role;
+      membershipId: MembershipId;
+      userId: UserId;
+      viewer: {
+        membershipId: MembershipId;
+        userId: UserId;
+        role: Role;
+        workspaceId: WorkspaceId;
+      };
+      correlationId: string;
+    }
+  }
+}

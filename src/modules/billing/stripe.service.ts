@@ -26,7 +26,7 @@ import type { WorkspaceId, UserId }       from '../../shared/types/branded.js';
 import type { BillingRepository }          from './billing.repository.js';
 import type { AuditLogRepository }         from '../../shared/audit/audit-log.repository.js';
 import type { WorkspacesRepository }       from '../workspaces/workspaces.repository.js';
-import type { DatabaseClient }             from '../../shared/db/types.js';
+import type { DatabaseTransaction }        from '../../shared/db/types.js';
 import { AppError }                        from '../../shared/errors/codes.js';
 import type { Plan }                       from '../../shared/billing/plan-limits.js';
 
@@ -105,7 +105,7 @@ export interface StripeServiceDeps {
   billingRepo:     BillingRepository;
   workspacesRepo:  WorkspacesRepository;
   auditLog:        AuditLogRepository;
-  db:              DatabaseClient;
+  withTransaction: DatabaseTransaction;
   priceIds:        StripePriceIds;
   /** Base URL of the application — used to build Checkout success/cancel URLs. */
   appBaseUrl:      string;
@@ -162,7 +162,7 @@ export class StripeService {
     try {
       session = await this.deps.stripe.createCheckoutSession({
         customerId:    sub?.stripe_customer_id ?? null,
-        customerEmail: sub?.stripe_customer_id ? null : ws.admin_email ?? null,
+        customerEmail: null,
         priceId,
         successUrl: `${this.deps.appBaseUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl:  `${this.deps.appBaseUrl}/billing/plans`,
@@ -177,7 +177,7 @@ export class StripeService {
       throw new AppError('STRIPE_API_ERROR', {});
     }
 
-    await this.deps.db.transaction(async (tx: DatabaseClient) => {
+    await this.deps.withTransaction(async (tx) => {
       await this.deps.auditLog.insert({
         workspaceId,
         actorUserId,
@@ -276,7 +276,7 @@ export class StripeService {
     }
 
     // Write audit log + update local canceled_at to reflect admin intent.
-    await this.deps.db.transaction(async (tx: DatabaseClient) => {
+    await this.deps.withTransaction(async (tx) => {
       await this.deps.billingRepo.update(workspaceId, {
         plan:                  sub.plan,
         status:                sub.status,

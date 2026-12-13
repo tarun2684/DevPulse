@@ -11,6 +11,7 @@ import { join, dirname }             from 'node:path';
 import { fileURLToPath }             from 'node:url';
 import pg from 'pg';
 import { config as loadEnv } from 'dotenv';
+import { parseRuntimeConfig } from '../src/shared/config/env.js';
 
 loadEnv({ path: '.env.local' });
 
@@ -93,10 +94,7 @@ function splitStatements(sql: string): string[] {
 }
 
 async function main(): Promise<void> {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error('DATABASE_URL is not set — copy .env.example to .env.local and fill it in.');
-  }
+  const { databaseUrl: connectionString } = parseRuntimeConfig();
 
   const files = readdirSync(migrationsDir)
     .filter((f) => f.endsWith('.up.sql'))

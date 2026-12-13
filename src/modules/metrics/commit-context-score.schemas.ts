@@ -66,7 +66,7 @@ const SubScoresSchema = z.object({
   messageQuality:       z.number().nullable(),
   reviewParticipation:  z.number().nullable(),
   spread:               z.number().nullable(),
-  weightsUsed:          z.record(z.number()),
+  weightsUsed:          z.record(z.string(), z.number()),
   messageQualityIsHeuristic: z.boolean(),
 });
 

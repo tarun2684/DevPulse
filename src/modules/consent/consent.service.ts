@@ -34,7 +34,14 @@ export class ConsentService {
   // ──────────────────────────────────────────────────────────────────────────
 
   /** Returns current consent state for a membership (no guard needed — public state). */
-  async getConsentState(membershipId: MembershipId): Promise<ConsentStateRow | null> {
+  async getConsentState(
+    membershipId: MembershipId,
+    workspaceId?: WorkspaceId,
+  ): Promise<ConsentStateRow | null> {
+    if (workspaceId) {
+      const membership = await this.membershipsRepo.findWithConsent(membershipId);
+      if (!membership || membership.workspace_id !== workspaceId) return null;
+    }
     return this.consentRepo.findByMembershipId(membershipId);
   }
 

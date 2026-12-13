@@ -154,7 +154,7 @@ class FakePlanResolver implements PlanResolver {
   async resolvePlan(): Promise<Plan> { return this.plan; }
 }
 
-async function withTx<T>(fn: (tx: unknown) => Promise<T>): Promise<T> { return fn({}); }
+async function withTx<T>(fn: (tx: any) => Promise<T>): Promise<T> { return fn({}); }
 
 function makeSettingsService(
   settingsRepo: FakeAiSettingsRepository = new FakeAiSettingsRepository(),
@@ -367,14 +367,17 @@ describe('Provider-swap smoke test', () => {
     expect(quality.score).toBeLessThanOrEqual(100);
 
     const devInsights = await provider.generateDeveloperInsight({
-      workspaceId: 'ws-1',
+      workspaceId: 'ws-1' as WorkspaceId,
       developerLabel: 'Alex',
       dailyAggregates: [{
         date: '2026-06-12', commits: 5, linesAdded: 100, linesRemoved: 20, filesTouched: 4,
         prsOpened: 1, prsMerged: 1, prsReviewed: 0, avgMessageLength: 40,
         intentDistribution: { feature: 3, bugfix: 1, refactor: 0, test: 1, docs: 0, chore: 0 },
       }],
-      commitContextScoreTrend: [{ date: '2026-06-12', score: 75 }],
+      commitContextScoreTrend: [{ date: '2026-06-12', score: 75, messageQuality: 82 }],
+      lateNightWeekendStats: null,
+      collaborationStats: null,
+      inactivityFlag: null,
       recentInsightBodies: [],
       sensitivity: 'standard',
     }, 'irrelevant-prompt');
@@ -386,7 +389,7 @@ describe('Provider-swap smoke test', () => {
     }
 
     const narrative = await provider.generateWeeklyNarrative({
-      workspaceId: 'ws-1',
+      workspaceId: 'ws-1' as WorkspaceId,
       developerLabel: 'Alex',
       weekStart: '2026-06-08',
       weekEnd: '2026-06-14',
@@ -417,7 +420,8 @@ describe('Provider-swap smoke test', () => {
     }
 
     const forecast = await provider.forecastProjectPace({
-      workspaceId: 'ws-1',
+      workspaceId: 'ws-1' as WorkspaceId,
+      projectId: 'project-1',
       projectName: 'devpulse',
       weeklyVelocity: [{ weekStart: '2026-06-01', commits: 20 }, { weekStart: '2026-06-08', commits: 15 }],
       weeklyPrFlow: [{ weekStart: '2026-06-01', opened: 5, merged: 4 }, { weekStart: '2026-06-08', opened: 3, merged: 3 }],

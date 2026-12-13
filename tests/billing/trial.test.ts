@@ -72,7 +72,7 @@ function makeDeps(overrides: Partial<TrialServiceDeps> = {}): {
   billingRepo: Record<string, Mock>;
   auditLog:    Record<string, Mock>;
   notifQueue:  Record<string, Mock>;
-  db:          Record<string, Mock>;
+  withTransaction: Mock;
 } {
   const billingRepo = {
     find:               vi.fn().mockResolvedValue(null),
@@ -86,15 +86,13 @@ function makeDeps(overrides: Partial<TrialServiceDeps> = {}): {
   const notifQueue = {
     add: vi.fn().mockResolvedValue({ id: 'job-1' }),
   };
-  const db = {
-    transaction: vi.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn({})),
-  };
+  const withTransaction = vi.fn().mockImplementation(async (fn: (tx: any) => Promise<unknown>) => fn({}));
 
   return {
     deps: {
       billingRepo: billingRepo as never,
       auditLog:    auditLog as never,
-      db:          db as never,
+      withTransaction,
       notifQueue:  notifQueue as never,
       logger:      { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       ...overrides,
@@ -102,7 +100,7 @@ function makeDeps(overrides: Partial<TrialServiceDeps> = {}): {
     billingRepo,
     auditLog,
     notifQueue,
-    db,
+    withTransaction,
   };
 }
 

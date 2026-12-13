@@ -49,7 +49,7 @@ type FakeConsentRow = {
 
 function makeFakeConsentRepo(rows: FakeConsentRow[]): ConsentRepository {
   return {
-    findByMembershipId: async (mid) => {
+    findByMembershipId: async (mid: MembershipId) => {
       const row = rows.find((r) => r.membership_id === mid);
       if (!row) return null;
       return {

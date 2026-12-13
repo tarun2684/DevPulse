@@ -344,6 +344,10 @@ describe('Module 6.4 consent matrix — collaborationGraph', () => {
 // ---------------------------------------------------------------------------
 
 describe('Module 6.4 — plan gating', () => {
+  function applyPlanGate<T>(plan: 'free' | 'starter' | 'growth', value: T): T | null {
+    return plan === 'free' ? null : value;
+  }
+
   it('Free plan: zeroActivityFlags should be null (not empty array)', () => {
     // The service sets zeroActivityFlags = null on Free plan regardless of data.
     // This test documents the expectation; verified via the service integration test
@@ -361,7 +365,7 @@ describe('Module 6.4 — plan gating', () => {
   it('Starter plan: zeroActivityFlags is populated', () => {
     const members = [makeMember(MID_ALICE, 'Alice', 'individual_consent', true)];
     const flags   = computeZeroActivityFlags(members, ZERO_MEMBERS, CONSECUTIVE_DAYS, false);
-    const gated   = 'starter' === 'free' ? null : flags;
+    const gated   = applyPlanGate('starter', flags);
     expect(gated).not.toBeNull();
     expect(gated!.length).toBeGreaterThan(0);
   });
@@ -383,7 +387,7 @@ describe('Module 6.4 — plan gating', () => {
       makeMember(MID_BOB,   'Bob',   'individual_consent', true),
     ];
     const graph = buildCollaborationGraph(EDGES, members, false);
-    const gated = 'growth' === 'free' ? null : graph;
+    const gated = applyPlanGate('growth', graph);
     expect(gated).not.toBeNull();
     expect(gated!).toHaveLength(1);
   });

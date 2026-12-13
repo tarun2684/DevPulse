@@ -26,7 +26,7 @@ import {
   DpaAcknowledgeBodySchema,
 }                                               from './gdpr.schemas.js';
 import type { GdprService }                     from './gdpr.service.js';
-import type { UserId }                          from '../../shared/types/branded.js';
+import type { UserId, WorkspaceId }            from '../../shared/types/branded.js';
 
 export class GdprController {
   constructor(private readonly gdprService: GdprService) {}
@@ -190,7 +190,11 @@ export class GdprController {
       const workspaceId = req.params['id']!;
       const actorUserId = req.session!.userId as UserId;
       const body        = DpaAcknowledgeBodySchema.parse(req.body);
-      const result      = await this.gdprService.acknowledgeDpa(workspaceId, actorUserId, body.dpaVersion);
+      const result      = await this.gdprService.acknowledgeDpa(
+        workspaceId as WorkspaceId,
+        actorUserId,
+        body.dpaVersion,
+      );
       res.status(200).json({ data: result });
     } catch (err) {
       next(err);

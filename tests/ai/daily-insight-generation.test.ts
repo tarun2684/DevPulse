@@ -58,7 +58,7 @@ interface MembershipFindByIdRow {
   id: MembershipId;
   workspace_id: WorkspaceId;
   user_id: string;
-  role: string;
+  role: 'admin' | 'manager' | 'developer';
   status: string;
 }
 
@@ -235,8 +235,8 @@ class FakeDevDailyAggregatesRepository implements Partial<DevDailyAggregatesRepo
 }
 
 class FakeWorkspacesRepositoryForInsights implements Partial<WorkspacesRepository> {
-  async findById(): Promise<{ working_days: number[] } | null> {
-    return { working_days: [1, 2, 3, 4, 5] } as unknown as { working_days: number[] };
+  async findById(_workspaceId: WorkspaceId): Promise<import('../../src/modules/workspaces/workspaces.repository.js').WorkspaceRow | null> {
+    return { working_days: [1, 2, 3, 4, 5] } as unknown as import('../../src/modules/workspaces/workspaces.repository.js').WorkspaceRow;
   }
 }
 
@@ -269,7 +269,7 @@ class FakeCommitContextScoreRepository implements Partial<CommitContextScoreRepo
 class FakeMembershipsRepository implements Partial<MembershipsRepository> {
   private rows = new Map<string, MembershipFindByIdRow>();
   seed(row: MembershipFindByIdRow): void { this.rows.set(row.id as string, row); }
-  async findById(id: MembershipId): Promise<MembershipFindByIdRow | null> { return this.rows.get(id as string) ?? null; }
+  async findById(id: MembershipId, _workspaceId: WorkspaceId): Promise<MembershipFindByIdRow | null> { return this.rows.get(id as string) ?? null; }
 }
 
 class FakeUsersRepository implements Partial<UsersRepository> {
@@ -452,7 +452,7 @@ class FakeInsightsRepository extends InsightsRepository {
   }
 }
 
-async function withTx<T>(fn: (tx: unknown) => Promise<T>): Promise<T> { return fn({}); }
+async function withTx<T>(fn: (tx: any) => Promise<T>): Promise<T> { return fn({}); }
 
 const noopLogger = { info: () => {}, warn: () => {}, error: () => {} };
 
@@ -756,7 +756,7 @@ describe('Plan gating', () => {
 // ---------------------------------------------------------------------------
 
 /** Always returns a punitive insight that fails the tone guardrail. */
-class AlwaysPunitiveProvider implements LLMProvider {
+class AlwaysPunitiveProvider {
   callCount = 0;
   async classifyCommit() { return { tag: 'chore' as const, confidence: 0.5 }; }
   async assessMessageQuality() { return { score: 50, confidence: 0.5 }; }
@@ -783,7 +783,7 @@ class AlwaysPunitiveProvider implements LLMProvider {
 }
 
 /** Fails the guardrail on the first call, then returns a clean insight on retry. */
-class PunitiveThenCleanProvider implements LLMProvider {
+class PunitiveThenCleanProvider {
   callCount = 0;
   async classifyCommit() { return { tag: 'chore' as const, confidence: 0.5 }; }
   async assessMessageQuality() { return { score: 50, confidence: 0.5 }; }
@@ -821,7 +821,7 @@ class PunitiveThenCleanProvider implements LLMProvider {
 describe('Tone guardrail retries', () => {
   it('drops an insight that fails the tone guardrail after 2 retries (3 total attempts)', async () => {
     const provider = new AlwaysPunitiveProvider();
-    const { service, fakeDb } = makeService({ plan: 'growth', provider });
+    const { service, fakeDb } = makeService({ plan: 'growth', provider: provider as unknown as LLMProvider });
 
     const result = await service.generateForWorkspaceAndDate(mkWsId(1), PERIOD_DATE);
 
@@ -833,7 +833,7 @@ describe('Tone guardrail retries', () => {
 
   it('accepts an insight that passes on retry after an initial tone failure', async () => {
     const provider = new PunitiveThenCleanProvider();
-    const { service, fakeDb } = makeService({ plan: 'growth', provider });
+    const { service, fakeDb } = makeService({ plan: 'growth', provider: provider as unknown as LLMProvider });
 
     const result = await service.generateForWorkspaceAndDate(mkWsId(1), PERIOD_DATE);
 
@@ -893,6 +893,9 @@ describe('AI outage handling', () => {
       projectAggRepo: projectAggRepo as unknown as ProjectAggregatesRepository,
       teamAggRepo: teamAggRepo as unknown as TeamAggregatesRepository,
       commitContextRepo: commitContextRepo as unknown as CommitContextScoreRepository,
+      workspacesRepo: new FakeWorkspacesRepositoryForInsights() as unknown as WorkspacesRepository,
+      holidayCalendarRepo: new FakeHolidayCalendarRepository() as unknown as HolidayCalendarRepository,
+      leaveEntriesRepo: new FakeLeaveEntriesRepository() as unknown as LeaveEntriesRepository,
       withTx,
       insightSensitivity: async () => 'standard',
       logger: noopLogger,

@@ -19,6 +19,8 @@ import type { SecretsVault } from '../../../shared/secrets/vault.js';
 import { aiProviderKeyRef } from '../../../shared/secrets/vault.js';
 import { AppError } from '../../../shared/errors/codes.js';
 import type { LLMProvider } from '../llm-provider.interface.js';
+import type { WorkspaceId } from '../../../shared/types/branded.js';
+import type { AiSettingsRepository } from '../ai-settings.repository.js';
 import { AnthropicProvider } from './anthropic.provider.js';
 import { MockProvider } from './mock.provider.js';
 
@@ -32,6 +34,8 @@ export interface ProviderFactoryConfig {
   anthropicModelId: string;
   /** Max tokens for short classification-style responses. */
   anthropicMaxTokens?: number;
+  /** Fallback provider key when no workspace setting exists. */
+  defaultProviderKey?: string;
 }
 
 /**
@@ -45,7 +49,17 @@ export class ProviderFactory {
   constructor(
     private readonly vault: SecretsVault,
     private readonly config: ProviderFactoryConfig,
+    private readonly aiSettingsRepo?: AiSettingsRepository,
   ) {}
+
+  async getForWorkspace(workspaceId: WorkspaceId): Promise<LLMProvider> {
+    const settings = await this.aiSettingsRepo?.find(workspaceId);
+    const providerKey = settings?.provider_key
+      ?? this.config.defaultProviderKey
+      ?? process.env['AI_DEFAULT_PROVIDER']
+      ?? 'anthropic';
+    return this.resolve(providerKey);
+  }
 
   /**
    * Resolve a provider by configuration key, fetching its API key from the

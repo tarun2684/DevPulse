@@ -140,6 +140,8 @@ export class SkillProfileService {
             : 'skill_profile.unshared_from_manager',
           targetType:   'skill_profile',
           targetId:     membershipId,
+          priorState:   null,
+          newState:     null,
           metadata: {
             sharedWithManager: body.sharedWithManager,
           },

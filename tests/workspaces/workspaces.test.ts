@@ -53,6 +53,8 @@ function makeWorkspaceRow(overrides: Partial<WorkspaceRow> = {}): WorkspaceRow {
     report_channels:   ['email', 'in_app'],
     weekend_skip:      true,
     pseudonymise:      false,
+    status:            'active',
+    delete_at:         null,
     deleted_at:        null,
     created_at:        new Date('2026-06-01T08:00:00Z'),
     updated_at:        new Date('2026-06-01T08:00:00Z'),
@@ -235,7 +237,7 @@ class FakeStorageService implements StorageService {
 }
 
 // Synchronous transaction stub: executes fn immediately, returns result
-async function withTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
+async function withTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
   return fn({} /* fake tx client */);
 }
 

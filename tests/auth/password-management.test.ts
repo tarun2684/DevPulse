@@ -33,7 +33,7 @@ async function hash(plain: string): Promise<string> {
 }
 
 async function verify(plain: string, stored: string): Promise<boolean> {
-  return argon2.verify(stored, plain, ARGON_OPTS);
+  return argon2.verify(stored, plain);
 }
 
 /**

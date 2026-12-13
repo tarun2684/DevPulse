@@ -9,7 +9,7 @@
  * go through GoalsService, never this repository directly.
  */
 
-import type { DatabaseClient, DatabaseTransaction } from '../../shared/db/types.js';
+import type { DatabaseClient } from '../../shared/db/types.js';
 import type { WorkspaceId, MembershipId, UserId }   from '../../shared/types/branded.js';
 
 // ---------------------------------------------------------------------------
@@ -87,7 +87,7 @@ export class GoalsRepository {
       periodStart:  string;
       periodEnd:    string;
     },
-    client: DatabaseClient | DatabaseTransaction = this.db,
+    client: DatabaseClient = this.db,
   ): Promise<GoalRow | null> {
     const { rows } = await client.query<GoalRow>(
       `INSERT INTO personal_goals (membership_id, kind, target, period_type, period_start, period_end)
@@ -181,7 +181,7 @@ export class GoalsRepository {
     goalId: string,
     membershipId: MembershipId,
     input: { target: Record<string, unknown>; periodStart: string; periodEnd: string },
-    client: DatabaseClient | DatabaseTransaction = this.db,
+    client: DatabaseClient = this.db,
   ): Promise<GoalRow | null> {
     const { rows } = await client.query<GoalRow>(
       `UPDATE personal_goals
@@ -211,7 +211,7 @@ export class GoalsRepository {
   async abandonGoal(
     goalId: string,
     membershipId: MembershipId,
-    client: DatabaseClient | DatabaseTransaction = this.db,
+    client: DatabaseClient = this.db,
   ): Promise<{ id: string; status: string } | null> {
     const { rows } = await client.query<{ id: string; status: string }>(
       `UPDATE personal_goals
@@ -359,7 +359,7 @@ export class GoalsRepository {
   async updateMembershipPreferences(
     membershipId: MembershipId,
     aiEncouragementOptIn: boolean,
-    client: DatabaseClient | DatabaseTransaction = this.db,
+    client: DatabaseClient = this.db,
   ): Promise<MembershipPreferencesRow | null> {
     const { rows } = await client.query<MembershipPreferencesRow>(
       `UPDATE memberships

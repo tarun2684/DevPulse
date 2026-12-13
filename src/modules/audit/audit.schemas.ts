@@ -107,10 +107,10 @@ export const AuditLogEntrySchema = z.object({
   targetType:    z.string().nullable(),
   targetId:      z.string().nullable(),
   targetRef:     z.string().nullable(),
-  priorState:    z.record(z.unknown()).nullable(),
-  newState:      z.record(z.unknown()).nullable(),
+  priorState:    z.record(z.string(), z.unknown()).nullable(),
+  newState:      z.record(z.string(), z.unknown()).nullable(),
   /** JSONB metadata with secret keys redacted — see AuditService.redactMetadata(). */
-  metadata:      z.record(z.unknown()),
+  metadata:      z.record(z.string(), z.unknown()),
   createdAt:     z.string(),    // ISO 8601
 });
 

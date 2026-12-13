@@ -17,18 +17,27 @@ export function createPool(connectionString: string): pg.Pool {
 /** pg.Pool.query already satisfies DatabaseClient structurally. */
 export function poolAsDatabaseClient(pool: pg.Pool): DatabaseClient {
   return {
-    query: (sql, params) => pool.query(sql, params as unknown[]),
+    query: async <T = Record<string, unknown>>(sql: string, params?: unknown[]) => {
+      const { rows, rowCount } = await pool.query(sql, params as unknown[]);
+      return { rows: rows as T[], rowCount };
+    },
   };
 }
 
 export function makeWithTransaction(pool: pg.Pool): DatabaseTransaction {
-  return async (fn) => {
+  return async (fn, options) => {
     const client = await pool.connect();
     const tx: DatabaseClient = {
-      query: (sql, params) => client.query(sql, params as unknown[]),
+      query: async <T = Record<string, unknown>>(sql: string, params?: unknown[]) => {
+        const { rows, rowCount } = await client.query(sql, params as unknown[]);
+        return { rows: rows as T[], rowCount };
+      },
     };
     try {
-      await client.query('BEGIN');
+      const isolationLevel = options?.isolationLevel
+        ? ` ISOLATION LEVEL ${options.isolationLevel}`
+        : '';
+      await client.query(`BEGIN${isolationLevel}`);
       const result = await fn(tx);
       await client.query('COMMIT');
       return result;

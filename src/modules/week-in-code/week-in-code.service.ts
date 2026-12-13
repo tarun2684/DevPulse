@@ -231,6 +231,8 @@ export class WeekInCodeService {
           actionType:   'week_in_code.share_created',
           targetType:   'week_in_code_share',
           targetId:     row.id,
+          priorState:   null,
+          newState:     null,
           metadata: {
             weekStart:  narrativeRow.week_start,
             objectKey,

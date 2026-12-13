@@ -50,7 +50,7 @@ const mkUid    = (n: number) => `user-${n}`  as UserId;
 const mkMemId  = (n: number) => `mem-${n}`   as MembershipId;
 const mkGitId  = (n: number) => `git-${n}`   as GitIdentityId;
 
-type MemberRow = { id: MembershipId; workspace_id: WorkspaceId; user_id: string; role: string; status: string };
+type MemberRow = { id: MembershipId; workspace_id: WorkspaceId; user_id: string; role: 'admin' | 'manager' | 'developer'; status: string };
 
 function makeMember(overrides: Partial<MemberRow> = {}): MemberRow {
   return { id: mkMemId(1), workspace_id: mkWsId(1), user_id: mkUid(1), role: 'developer', status: 'active', ...overrides };
@@ -94,7 +94,7 @@ class FakeMembershipsRepository implements Partial<MembershipsRepository> {
   async query(sql: string, params: unknown[]): Promise<{ rows: unknown[] }> {
     if (sql.includes('SET role')) {
       const id = params[0] as MembershipId;
-      const newRole = params[2] as string;
+      const newRole = params[2] as MemberRow['role'];
       this.roleUpdates.push({ id, role: newRole });
       const row = this.store.get(id as string);
       if (!row) return { rows: [] };
@@ -176,11 +176,11 @@ class FakeInvitationsRepository implements Partial<InvitationsRepository> {
   }
 }
 
-async function withTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> { return fn({}); }
+async function withTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> { return fn({}); }
 
 function makeInvitationsService(
   membershipsRepo: FakeMembershipsRepository,
-  plan: Parameters<typeof StubPlanResolver>[0] = 'growth',
+  plan: ConstructorParameters<typeof StubPlanResolver>[0] = 'growth',
 ): InvitationsService {
   return new InvitationsService(
     new FakeInvitationsRepository() as any,
@@ -204,7 +204,7 @@ function makeMembersService(
   // transaction callback (see members.service.ts changeRole/removeMember).
   // FakeMembershipsRepository exposes a matching `query()` simulator, so the
   // fake transaction must hand that repo back as `tx`, not an empty object.
-  const membersWithTransaction = async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
+  const membersWithTransaction = async <T>(fn: (tx: any) => Promise<T>): Promise<T> =>
     fn(membershipsRepo);
 
   return new MembersService(

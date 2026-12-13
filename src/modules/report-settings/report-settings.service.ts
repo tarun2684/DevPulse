@@ -19,11 +19,11 @@
  * §7.7   — services orchestrate repositories; no SQL.
  */
 
-import type { DatabaseClient }          from '../../shared/db/types.js';
+import type { DatabaseTransaction }     from '../../shared/db/types.js';
 import { AppError }                     from '../../shared/errors/codes.js';
 import type { WorkspaceId, UserId }     from '../../shared/types/branded.js';
 import type { AuditRepository }         from '../audit/audit.repository.js';
-import { AuditAction }                  from '../audit/types.js';
+import { AuditActionType }              from '../audit/types.js';
 import type { ReportSettingsRepository } from './report-settings.repository.js';
 import {
   DEFAULT_DAILY_SECTIONS,
@@ -39,7 +39,7 @@ export class ReportSettingsService {
   constructor(
     private readonly repo:      ReportSettingsRepository,
     private readonly auditRepo: AuditRepository,
-    private readonly db:        DatabaseClient,
+    private readonly withTransaction: DatabaseTransaction,
   ) {}
 
   // ── GET report settings ───────────────────────────────────────────────────
@@ -64,7 +64,7 @@ export class ReportSettingsService {
     actorId:     UserId,
     patch:       PatchReportSettingsBody,
   ): Promise<ReportSettingsResponse> {
-    return this.db.withTransaction(async (client) => {
+    return this.withTransaction(async (client) => {
       // Read current state (or defaults)
       const existing = await this.repo.findSettings(workspaceId, client);
       const currentDaily   = existing?.daily_sections  ?? { ...DEFAULT_DAILY_SECTIONS };
@@ -92,9 +92,12 @@ export class ReportSettingsService {
       await this.auditRepo.insert(
         {
           workspaceId,
-          actorId,
-          action:    AuditAction.REPORT_SETTINGS_UPDATED,
+          actorUserId: actorId,
+          actionType: AuditActionType.REPORT_SETTINGS_UPDATED,
+          targetType: 'workspace',
           targetId:  workspaceId,
+          priorState: null,
+          newState:   null,
           metadata:  { changed_keys: changedKeys },
         },
         client,
@@ -144,7 +147,7 @@ export class ReportSettingsService {
     reportType:  'daily' | 'weekly' | 'both',
     actorId:     UserId,
   ): Promise<SubscriberResponse> {
-    return this.db.withTransaction(async (client) => {
+    return this.withTransaction(async (client) => {
       const row = await this.repo.insertSubscriber(
         { workspaceId, projectId, userId, reportType },
         client,
@@ -152,15 +155,18 @@ export class ReportSettingsService {
 
       // Idempotent: duplicate silently returns a 409 — caller handles
       if (!row) {
-        throw new AppError('CONFLICT', 409, 'Subscription already exists for this user, project, and report type');
+        throw new AppError('SUBSCRIPTION_ALREADY_EXISTS');
       }
 
       await this.auditRepo.insert(
         {
           workspaceId,
-          actorId,
-          action:   AuditAction.PROJECT_SUBSCRIBER_ADDED,
-          targetId: row.id,
+          actorUserId: actorId,
+          actionType: AuditActionType.PROJECT_SUBSCRIBER_ADDED,
+          targetType: 'project_subscriber',
+          targetId:   row.id,
+          priorState: null,
+          newState:   null,
           metadata: { project_id: projectId, user_id: userId, report_type: reportType },
         },
         client,
@@ -184,11 +190,11 @@ export class ReportSettingsService {
     workspaceId:  WorkspaceId,
     actorId:      UserId,
   ): Promise<void> {
-    return this.db.withTransaction(async (client) => {
+    return this.withTransaction(async (client) => {
       // Pre-read for audit metadata
       const existing = await this.repo.findSubscriber(subscriberId, workspaceId, client);
       if (!existing) {
-        throw new AppError('NOT_FOUND', 404, 'Subscription not found');
+        throw new AppError('NOT_FOUND', { reason: 'Subscription not found' });
       }
 
       await this.repo.deleteSubscriber(subscriberId, workspaceId, client);
@@ -196,9 +202,12 @@ export class ReportSettingsService {
       await this.auditRepo.insert(
         {
           workspaceId,
-          actorId,
-          action:   AuditAction.PROJECT_SUBSCRIBER_REMOVED,
-          targetId: subscriberId,
+          actorUserId: actorId,
+          actionType: AuditActionType.PROJECT_SUBSCRIBER_REMOVED,
+          targetType: 'project_subscriber',
+          targetId:   subscriberId,
+          priorState: null,
+          newState:   null,
           metadata: {
             project_id:  existing.project_id,
             user_id:     existing.user_id,

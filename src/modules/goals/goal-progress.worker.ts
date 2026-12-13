@@ -40,7 +40,7 @@ import type {
   ActiveGoalForWorkerRow,
 } from './goals.repository.js';
 import type { LLMProvider, GoalEncouragementContext } from '../ai/llm-provider.interface.js';
-import { runToneGuardrail }     from '../ai/tone-guardrail.js';
+import { passesToneGuardrail } from '../ai/tone-guardrail.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { WorkspaceId, MembershipId, UserId } from '../../shared/types/branded.js';
 
@@ -177,8 +177,8 @@ async function processGoal(
         const result = await provider.generateGoalEncouragement(ctx, renderedPrompt);
 
         // Tone guardrail — Rules §9.6.  Drop on persistent failure (Rules §9.11).
-        const passed = runToneGuardrail(result.note);
-        if (passed) {
+        const tone = passesToneGuardrail(result.note);
+        if (tone.passed) {
           // Deliver in-app notification after all DB writes (Rules §5.4.3).
           // We collect the note here; the notification fires after updateGoalProgress.
           encouragementSentAt = new Date();
@@ -323,8 +323,8 @@ export async function runGoalProgressJob(
               period_end:    ctx.periodEnd,
             });
             const result = await provider.generateGoalEncouragement(ctx, renderedPrompt);
-            const passed = runToneGuardrail(result.note);
-            if (passed) {
+            const tone = passesToneGuardrail(result.note);
+            if (tone.passed) {
               encouragementSentAt = new Date();
               deps.notificationsService.deliverInApp({
                 workspaceId,

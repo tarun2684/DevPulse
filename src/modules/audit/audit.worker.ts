@@ -24,7 +24,7 @@
 import type { Job, Queue, WorkerOptions } from 'bullmq';
 import type { DatabaseClient }            from '../../shared/db/types.js';
 import { AuditReadRepository }             from './audit-read.repository.js';
-import { logger }                          from '../../shared/logger/index.js';
+import { logger }                          from '../../shared/logger.js';
 
 // ── Job name and queue name constants ─────────────────────────────────────────
 
@@ -46,7 +46,7 @@ const BATCH_SIZE = 5_000;
  * @example
  * import { Worker } from 'bullmq';
  * const processor = makeAuditRetentionProcessor(db);
- * const worker = new Worker(AUDIT_QUEUE_NAME, processor, workerOptions);
+ * const worker = new Worker(AUDIT_QUEUE_NAME, processor, { ...AUDIT_WORKER_OPTIONS, connection });
  */
 export function makeAuditRetentionProcessor(db: DatabaseClient) {
   return async function auditRetentionProcessor(job: Job): Promise<void> {
@@ -131,7 +131,7 @@ export async function registerAuditRetentionJob(queue: Queue): Promise<void> {
  * BullMQ WorkerOptions for the audit queue worker.
  * Retention jobs can run long (large datasets) — allow up to 10 minutes (§12.4).
  */
-export const AUDIT_WORKER_OPTIONS: WorkerOptions = {
+export const AUDIT_WORKER_OPTIONS: Omit<WorkerOptions, 'connection'> = {
   concurrency: 1,          // serialized — no concurrent retention deletes
   lockDuration: 600_000,   // 10 minutes
 };

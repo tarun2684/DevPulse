@@ -24,14 +24,14 @@ import {
 
 describe('Notification type registry — release-blocking', () => {
 
-  const allTypes = Object.values(NotificationType) as string[];
+  const allTypes = Object.values(NotificationType);
 
   // ── Exhaustiveness ──────────────────────────────────────────────────────────
 
   it('NOTIFICATION_CONFIG has an entry for every NotificationType', () => {
     for (const type of allTypes) {
       expect(
-        NOTIFICATION_CONFIG[type as typeof allTypes[number]],
+        NOTIFICATION_CONFIG[type],
         `NOTIFICATION_CONFIG is missing entry for type '${type}'`,
       ).toBeDefined();
     }
@@ -48,7 +48,7 @@ describe('Notification type registry — release-blocking', () => {
   it('NOTIFICATION_PAYLOAD_SCHEMAS has a schema for every NotificationType', () => {
     for (const type of allTypes) {
       expect(
-        NOTIFICATION_PAYLOAD_SCHEMAS[type as typeof allTypes[number]],
+        NOTIFICATION_PAYLOAD_SCHEMAS[type],
         `NOTIFICATION_PAYLOAD_SCHEMAS is missing schema for type '${type}'`,
       ).toBeDefined();
     }
@@ -77,7 +77,7 @@ describe('Notification type registry — release-blocking', () => {
 
   it('all urgency=critical types have bypasses_quiet_hours=true', () => {
     for (const type of allTypes) {
-      const config = NOTIFICATION_CONFIG[type as typeof allTypes[number]];
+      const config = NOTIFICATION_CONFIG[type];
       if (config?.urgency === 'critical') {
         expect(
           config.bypasses_quiet_hours,
@@ -89,7 +89,7 @@ describe('Notification type registry — release-blocking', () => {
 
   it('bypasses_quiet_hours=true types are limited to operationally-urgent signals', () => {
     const bypassTypes = allTypes.filter(
-      t => NOTIFICATION_CONFIG[t as typeof allTypes[number]]?.bypasses_quiet_hours === true,
+      t => NOTIFICATION_CONFIG[t]?.bypasses_quiet_hours === true,
     );
     // Quiet-hours bypass is reserved for signals that are operationally urgent
     // even outside working hours (PRD §10.3 plus later modules that extended
@@ -126,7 +126,7 @@ describe('Notification type registry — release-blocking', () => {
   it('only warning_anomaly has bundled_in_report_by_default=true', () => {
     for (const type of allTypes) {
       if (type === NotificationType.WARNING_ANOMALY) continue;
-      const config = NOTIFICATION_CONFIG[type as typeof allTypes[number]];
+      const config = NOTIFICATION_CONFIG[type];
       expect(
         config?.bundled_in_report_by_default,
         `type '${type}' unexpectedly has bundled_in_report_by_default=true`,

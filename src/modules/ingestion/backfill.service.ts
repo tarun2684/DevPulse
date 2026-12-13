@@ -15,13 +15,13 @@
  */
 
 import type { Pool }               from 'pg';
-import { stripSourceCode }         from '../data-storage/payload-stripper.js';
+import type { WorkspaceId }        from '../../shared/types/branded.js';
+import { stripSourceCode }         from './payload-stripper.js';
 import { TokenBucket }             from '../../shared/http/token-bucket.js';
 import type { BackfillRepository } from './backfill.repository.js';
 import type { BackfillJobRow }     from './backfill.repository.js';
 import type { RawEventsRepository }       from './raw-events.repository.js';
 import type { NormalizationService }      from './normalization.service.js';
-import type { NormalizationServiceDeps }  from './normalization.service.js';
 import type { GitHubClient }        from '../integrations/github.client.js';
 import type { GitLabClient }        from '../integrations/gitlab.client.js';
 import type { GitHubCommit, GitHubPullRequest } from '../integrations/github.client.js';
@@ -35,7 +35,6 @@ export interface BackfillServiceDeps {
   backfillRepo:        BackfillRepository;
   rawEventsRepo:       RawEventsRepository;
   normalizationService: NormalizationService;
-  normalizationDeps:   NormalizationServiceDeps;
   githubClient:        GitHubClient;
   gitlabClient:        GitLabClient;
   /** Fetches the decrypted token for an integration from the vault. */
@@ -138,7 +137,7 @@ export class BackfillService {
 
   async #ingestGitHubCommitPage(job: BackfillJobRow, commits: GitHubCommit[]): Promise<number> {
     let ingested = 0;
-    const { rawEventsRepo, normalizationService, normalizationDeps } = this.deps;
+    const { rawEventsRepo, normalizationService } = this.deps;
 
     for (const commit of commits) {
       const payload: Record<string, unknown> = {
@@ -171,10 +170,7 @@ export class BackfillService {
         receivedAt:     new Date(),
       });
 
-      const result = await normalizationService.normalizeRawEvent(
-        raw.id,
-        normalizationDeps,
-      );
+      const result = await normalizationService.normalizeRawEvent(raw.id, `backfill:${job.id}`);
 
       if (result.outcome === 'normalized') ingested++;
     }
@@ -227,7 +223,7 @@ export class BackfillService {
     githubClient: GitHubClient,
     bucket:       TokenBucket,
   ): Promise<boolean> {
-    const { rawEventsRepo, normalizationService, normalizationDeps } = this.deps;
+    const { rawEventsRepo, normalizationService } = this.deps;
 
     // Ingest the PR open/merge/close event
     const prAction = pr.merged_at ? 'closed' : pr.state === 'closed' ? 'closed' : 'opened';
@@ -261,7 +257,7 @@ export class BackfillService {
       receivedAt:     new Date(),
     });
 
-    await normalizationService.normalizeRawEvent(prRaw.id, normalizationDeps);
+    await normalizationService.normalizeRawEvent(prRaw.id, `backfill:${job.id}`);
 
     // Ingest reviews
     await bucket.acquireOrWait(1);
@@ -291,7 +287,7 @@ export class BackfillService {
         rawPayload:     reviewPayload,
         receivedAt:     new Date(),
       });
-      await normalizationService.normalizeRawEvent(reviewRaw.id, normalizationDeps);
+      await normalizationService.normalizeRawEvent(reviewRaw.id, `backfill:${job.id}`);
     }
 
     // Ingest inline comments
@@ -322,7 +318,7 @@ export class BackfillService {
         rawPayload:     commentPayload,
         receivedAt:     new Date(),
       });
-      await normalizationService.normalizeRawEvent(commentRaw.id, normalizationDeps);
+      await normalizationService.normalizeRawEvent(commentRaw.id, `backfill:${job.id}`);
     }
 
     return true;
@@ -382,7 +378,7 @@ export class BackfillService {
   }
 
   async #ingestGitLabCommitPage(job: BackfillJobRow, commits: GitLabCommit[]): Promise<number> {
-    const { rawEventsRepo, normalizationService, normalizationDeps } = this.deps;
+    const { rawEventsRepo, normalizationService } = this.deps;
     let ingested = 0;
 
     for (const commit of commits) {
@@ -412,7 +408,7 @@ export class BackfillService {
         receivedAt:     new Date(),
       });
 
-      const result = await normalizationService.normalizeRawEvent(raw.id, normalizationDeps);
+      const result = await normalizationService.normalizeRawEvent(raw.id, `backfill:${job.id}`);
       if (result.outcome === 'normalized') ingested++;
     }
 
@@ -466,7 +462,7 @@ export class BackfillService {
     gitlabClient: GitLabClient,
     bucket:       TokenBucket,
   ): Promise<boolean> {
-    const { rawEventsRepo, normalizationService, normalizationDeps } = this.deps;
+    const { rawEventsRepo, normalizationService } = this.deps;
 
     const action = mr.state === 'merged' ? 'merge' : mr.state === 'closed' ? 'close' : 'open';
     const mrPayload = stripSourceCode({
@@ -499,7 +495,7 @@ export class BackfillService {
       receivedAt:     new Date(),
     });
 
-    await normalizationService.normalizeRawEvent(mrRaw.id, normalizationDeps);
+    await normalizationService.normalizeRawEvent(mrRaw.id, `backfill:${job.id}`);
 
     // Ingest MR notes (comments + reviews)
     await bucket.acquireOrWait(1);
@@ -531,7 +527,7 @@ export class BackfillService {
         receivedAt:     new Date(),
       });
 
-      await normalizationService.normalizeRawEvent(noteRaw.id, normalizationDeps);
+      await normalizationService.normalizeRawEvent(noteRaw.id, `backfill:${job.id}`);
     }
 
     return true;
@@ -554,7 +550,7 @@ export class BackfillService {
    * });
    */
   async createJob(input: {
-    workspaceId:   string;
+    workspaceId:   WorkspaceId;
     repositoryId:  string;
     integrationId: string;
     platform:      'github' | 'gitlab';

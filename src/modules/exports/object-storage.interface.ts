@@ -60,6 +60,14 @@ export interface ObjectStorageAdapter {
   deleteObject(options: DeleteObjectOptions): Promise<void>;
 }
 
+/** Storage capability for GDPR archives, which packages section data as a ZIP. */
+export interface GdprExportStorageAdapter extends ObjectStorageAdapter {
+  uploadGdprExport(
+    key: string,
+    sections: Record<string, unknown>,
+  ): Promise<string>;
+}
+
 /** Artifact base path for a given workspace + export job. */
 export function exportArtifactKey(
   workspaceId: string,

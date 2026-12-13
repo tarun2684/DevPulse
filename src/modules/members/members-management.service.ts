@@ -62,13 +62,14 @@ export interface InvitationMailer {
   sendReinvite(options: {
     email:      string;
     role:       string;
+    membershipId: string;
     rawToken:   string;
     expiresAt:  Date;
     workspaceId: string;
   }): Promise<void>;
 }
 
-/** Minimal interface for hashing invitation tokens (Argon2id). */
+/** Hashes high-entropy invitation tokens with SHA-256, matching acceptance. */
 export interface TokenHasher {
   hash(raw: string): Promise<string>;
 }
@@ -391,12 +392,10 @@ export class MembersManagementService {
     await this.mailer.sendReinvite({
       email:       invitation.email,
       role:        invitation.role,
+      membershipId: membershipId as string,
       rawToken,
       expiresAt,
       workspaceId: workspaceId as string,
-    }).catch(() => {
-      // Email failure is best-effort; invitation token is already updated.
-      // Admin can trigger another reinvite.
     });
 
     return {

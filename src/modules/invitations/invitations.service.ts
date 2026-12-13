@@ -41,6 +41,7 @@ import type {
   BulkInviteResponse,
   AcceptInvitationResponse,
 } from './invitations.schemas.js';
+import { hashInvitationToken }             from '../../shared/utils/invitation-token.js';
 
 /** Duration for which an invitation token is valid. */
 const INVITATION_TTL_MS = 72 * 60 * 60 * 1000; // 72 hours
@@ -148,7 +149,7 @@ export class InvitationsService {
    * });
    */
   async accept(body: AcceptInvitationBody): Promise<AcceptInvitationResponse> {
-    const tokenHash = this.#hashToken(body.token);
+    const tokenHash = hashInvitationToken(body.token);
     const invitation = await this.invitationsRepo.findByTokenHash(tokenHash);
 
     if (!invitation) throw new AppError('INVITATION_NOT_FOUND');
@@ -158,15 +159,19 @@ export class InvitationsService {
 
     return this.withTransaction(async (tx) => {
       // 1. Find or create user account
-      let user = await this.usersRepo.findByEmail(invitation.email);
-      if (!user) {
+      const existingUser = await this.usersRepo.findByEmail(invitation.email);
+      let userId: UserId;
+      if (!existingUser) {
         if (!body.full_name) {
           throw new AppError('VALIDATION_ERROR', { field: 'full_name', message: 'Required for new accounts.' });
         }
-        user = await this.usersRepo.createFromInvitation(
+        const createdUser = await this.usersRepo.createFromInvitation(
           { email: invitation.email, fullName: body.full_name, password: body.password ?? null },
           tx,
         );
+        userId = createdUser.id as UserId;
+      } else {
+        userId = existingUser.id as UserId;
       }
 
       // 2. Mark invitation accepted
@@ -177,7 +182,7 @@ export class InvitationsService {
       const membership = await this.membershipsRepo.insertOnAcceptance(
         {
           workspaceId: invitation.workspace_id,
-          userId:      user.id,
+          userId,
           role:        invitation.role,
           invitedBy:   invitation.created_by,
         },
@@ -188,7 +193,7 @@ export class InvitationsService {
       const consentRow = await this.consentService.createOnAcceptance(
         membership.id as MembershipId,
         invitation.workspace_id,
-        user.id as UserId,
+        userId,
         body.metrics_consent,
         body.ai_narrative_consent,
         /* invitedAt = */ null, // recorded on invitation creation, not here
@@ -199,7 +204,7 @@ export class InvitationsService {
       await this.auditRepo.insert(
         {
           workspaceId:  invitation.workspace_id,
-          actorUserId:  user.id as UserId,
+          actorUserId:  userId,
           actionType:   'invitation.accepted',
           targetType:   'invitation',
           targetId:     invitation.id,
@@ -211,7 +216,7 @@ export class InvitationsService {
       );
 
       // 6. Create session (developer is now logged in)
-      const sessionToken = await this.sessionsRepo.createSession(user.id as UserId, tx);
+      const sessionToken = await this.sessionsRepo.createSession(userId, tx);
 
       return {
         membership_id:        membership.id as string,
@@ -402,13 +407,9 @@ export class InvitationsService {
   #generateToken(): { rawToken: string; tokenHash: string; expiresAt: Date } {
     const rawBytes = crypto.randomBytes(32);
     const rawToken = rawBytes.toString('base64url');
-    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const tokenHash = hashInvitationToken(rawToken);
     const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
     return { rawToken, tokenHash, expiresAt };
-  }
-
-  #hashToken(raw: string): string {
-    return crypto.createHash('sha256').update(raw).digest('hex');
   }
 
   #toResponse(row: InvitationRow | Omit<InvitationRow, 'token_hash'>): InvitationResponse {

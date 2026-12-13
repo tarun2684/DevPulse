@@ -1,3 +1,5 @@
+import type { WorkspaceId } from '../../shared/types/branded.js';
+
 /**
  * llm-provider.interface.ts — Provider-agnostic LLM contract (Rules §9.1–§9.2).
  *
@@ -250,6 +252,16 @@ export interface NarrativeContext {
   };
   /** Previous week's equivalent metrics, for week-over-week comparison. */
   previousWeek: NarrativeContext['weekly'] | null;
+  /** Optional commit-context-score snapshot for qualitative context. */
+  ccs?: {
+    score: number | null;
+    consistency: number | null;
+    depth: number | null;
+    messageQuality: number | null;
+    reviewParticipation: number | null;
+    spread: number | null;
+    trend7d: number | null;
+  } | null;
   /** Detected health-signal patterns the narrative should gently address. */
   detectedPatterns: Array<'late_night' | 'every_weekend' | 'declining_messages' | 'low_review_participation'>;
 }
@@ -325,7 +337,7 @@ export type PaceAssessment = 'sustainable' | 'declining' | 'accelerating';
 
 /** Context for forecastProjectPace and forecastPrBacklog — both are project-scoped. */
 export interface ProjectForecastContext {
-  workspaceId: string;
+  workspaceId: WorkspaceId;
   projectId: string;
   projectName: string;
   /** Weekly commit velocity, oldest first (recommended: 8+ weeks). */
@@ -343,7 +355,7 @@ export interface ProjectForecastContext {
  * `subjectLabel` — never the membership ID.
  */
 export interface DeveloperForecastContext {
-  workspaceId: string;
+  workspaceId: WorkspaceId;
   membershipId: string;
   /** "a team member" (no consent) or the developer's real name (consent granted). */
   subjectLabel: string;
@@ -516,6 +528,9 @@ export interface LLMProvider {
     ctx: TeamInsightContext,
     renderedPrompt: string,
   ): Promise<Insight[]>;
+
+  /** Generate a short free-form narrative from a prepared prompt. */
+  generateNarrative(prompt: string, maxTokens: number, temperature?: number): Promise<string>;
 
   /**
    * Generate the weekly narrative (PRD §6.3 manager view, §9.2 developer

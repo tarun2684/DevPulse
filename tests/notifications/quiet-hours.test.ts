@@ -31,6 +31,7 @@ function makePreference(
     frequency,
     quiet_hours_start:  quietHoursStart,
     quiet_hours_end:    quietHoursEnd,
+    timezone:           null,
     created_at:         new Date(),
     updated_at:         new Date(),
   };
@@ -44,6 +45,9 @@ function makeService(): NotificationsService {
     workspacesRepo:     {} as any,
     consentGuard:       {} as any,
     emailSender:        {} as any,
+    auditRepo:          {} as any,
+    withTransaction:    vi.fn(),
+    redis:              {} as any,
     logger:             { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   });
 }
@@ -134,6 +138,7 @@ describe('NotificationsService.enqueue — quiet-hours routing', () => {
       frequency:          'immediate',
       quiet_hours_start:  '22:00',
       quiet_hours_end:    '07:00',
+      timezone:           null,
       created_at:         new Date(),
       updated_at:         new Date(),
     });
@@ -154,6 +159,9 @@ describe('NotificationsService.enqueue — quiet-hours routing', () => {
         markRead: vi.fn(),
         markAllRead: vi.fn(),
         deleteOldNotifications: vi.fn(),
+        listUsersByRoles: vi.fn().mockResolvedValue([
+          { userId: 'user-1', email: 'admin@example.com', membershipId: 'mem-1' },
+        ]),
       } as any,
       membershipsRepo: {
         listUsersByRoles: vi.fn().mockResolvedValue([
@@ -165,6 +173,9 @@ describe('NotificationsService.enqueue — quiet-hours routing', () => {
       } as any,
       consentGuard: {} as any,
       emailSender: { send: vi.fn() } as any,
+      auditRepo: {} as any,
+      withTransaction: vi.fn(),
+      redis: {} as any,
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
 
@@ -203,6 +214,7 @@ describe('NotificationsService.enqueue — quiet-hours routing', () => {
       frequency:          'immediate',
       quiet_hours_start:  '22:00',
       quiet_hours_end:    '07:00',
+      timezone:           null,
       created_at:         new Date(),
       updated_at:         new Date(),
     });
@@ -223,6 +235,9 @@ describe('NotificationsService.enqueue — quiet-hours routing', () => {
         markRead: vi.fn(),
         markAllRead: vi.fn(),
         deleteOldNotifications: vi.fn(),
+        listUsersByRoles: vi.fn().mockResolvedValue([
+          { userId: 'user-1', email: 'admin@example.com', membershipId: 'mem-1' },
+        ]),
       } as any,
       membershipsRepo: {
         listUsersByRoles: vi.fn().mockResolvedValue([
@@ -234,6 +249,9 @@ describe('NotificationsService.enqueue — quiet-hours routing', () => {
       } as any,
       consentGuard: {} as any,
       emailSender: { send: emailSend } as any,
+      auditRepo: {} as any,
+      withTransaction: vi.fn(),
+      redis: {} as any,
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
 
@@ -281,6 +299,9 @@ describe('NotificationsService.enqueue — warning_anomaly bundling', () => {
         markRead: vi.fn(),
         markAllRead: vi.fn(),
         deleteOldNotifications: vi.fn(),
+        listUsersByRoles: vi.fn().mockResolvedValue([
+          { userId: 'user-1', email: 'admin@example.com', membershipId: 'mem-1' },
+        ]),
       } as any,
       membershipsRepo: {
         listUsersByRoles: vi.fn().mockResolvedValue([
@@ -292,6 +313,9 @@ describe('NotificationsService.enqueue — warning_anomaly bundling', () => {
       } as any,
       consentGuard: {} as any,
       emailSender: { send: vi.fn() } as any,
+      auditRepo: {} as any,
+      withTransaction: vi.fn(),
+      redis: {} as any,
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
 
@@ -348,6 +372,14 @@ describe('NotificationsService.enqueue — new_ai_insight consent gate', () => {
         markRead:            vi.fn(),
         markAllRead:         vi.fn(),
         deleteOldNotifications: vi.fn(),
+        findUserByMembership: vi.fn()
+          .mockImplementation((id: string) => {
+            if (id === 'mem-developer') return { userId: 'user-dev', email: 'dev@example.com', membershipId: 'mem-developer' };
+            return null;
+          }),
+        listUsersByRoles: vi.fn().mockResolvedValue([
+          { userId: 'user-manager', email: 'mgr@example.com', membershipId: 'mem-manager' },
+        ]),
       } as any,
       membershipsRepo: {
         // Developer
@@ -365,6 +397,9 @@ describe('NotificationsService.enqueue — new_ai_insight consent gate', () => {
       } as any,
       consentGuard: consentGuard as any,
       emailSender: { send: vi.fn() } as any,
+      auditRepo: {} as any,
+      withTransaction: vi.fn(),
+      redis: {} as any,
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
 

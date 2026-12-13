@@ -88,14 +88,13 @@ const RuleParam        = z.object({ ruleId:        z.string().uuid() });
 
 // ── Error handler ─────────────────────────────────────────────────────────────
 
-function handleError(err: unknown, res: Response): void {
+function handleError(err: unknown, res: Response, correlationId: string): void {
   if (err instanceof AppError) {
-    const envelope = buildErrorEnvelope(err);
-    res.status(envelope.status).json(envelope.body);
+    res.status(err.status).json(buildErrorEnvelope(err, correlationId));
     return;
   }
   if (err instanceof z.ZodError) {
-    res.status(422).json({ error: 'VALIDATION_ERROR', details: err.errors });
+    res.status(422).json({ error: 'VALIDATION_ERROR', details: err.issues });
     return;
   }
   res.status(500).json({ error: 'INTERNAL_ERROR' });
@@ -124,7 +123,7 @@ export class RepoProjectController {
       const result = await this.service.listRepositories(workspaceId as WorkspaceId, query);
       res.status(200).json(result);
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -143,7 +142,7 @@ export class RepoProjectController {
       const result = await this.service.getRepository(repositoryId, workspaceId);
       res.status(200).json({ repository: result });
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -166,7 +165,7 @@ export class RepoProjectController {
       const result = await this.service.patchRepository(repositoryId, workspaceId, body, actorUserId);
       res.status(200).json(result);
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -188,7 +187,7 @@ export class RepoProjectController {
       await this.service.deleteRepository(repositoryId, workspaceId, actorUserId);
       res.status(200).json({ repository_id: repositoryId, deleted: true });
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -207,7 +206,7 @@ export class RepoProjectController {
       const result = await this.service.listProjects(workspaceId as WorkspaceId, query);
       res.status(200).json(result);
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -229,7 +228,7 @@ export class RepoProjectController {
       const project = await this.service.createProject(workspaceId as WorkspaceId, body, actorUserId);
       res.status(201).json({ project });
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -253,7 +252,7 @@ export class RepoProjectController {
       const result = await this.service.patchProject(projectId, workspaceId, body, actorUserId);
       res.status(200).json(result);
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -276,7 +275,7 @@ export class RepoProjectController {
       const result = await this.service.archiveProject(projectId, workspaceId, actorUserId);
       res.status(200).json(result);
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -299,7 +298,7 @@ export class RepoProjectController {
       const result = await this.service.deleteProject(projectId, workspaceId, actorUserId);
       res.status(200).json(result);
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -321,7 +320,7 @@ export class RepoProjectController {
       const result = await this.service.restoreProject(projectId, workspaceId, actorUserId);
       res.status(200).json(result);
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -354,7 +353,7 @@ export class RepoProjectController {
         })),
       });
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -391,7 +390,7 @@ export class RepoProjectController {
         },
       });
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 
@@ -412,7 +411,7 @@ export class RepoProjectController {
       await this.service.deleteExclusionRule(ruleId, workspaceId, actorUserId);
       res.status(200).json({ rule_id: ruleId, deleted: true });
     } catch (err) {
-      handleError(err, res);
+      handleError(err, res, req.correlationId);
     }
   };
 }

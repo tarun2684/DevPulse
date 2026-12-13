@@ -340,7 +340,7 @@ export class NormalizationService {
     let commitsExcluded   = 0;
     let issueRefsInserted = 0;
     let normalizedEventId: NormalizedEventId | undefined;
-    let outcome: NormalizationOutcome = 'normalized';
+    const outcomeState: { value: NormalizationOutcome } = { value: 'normalized' };
     let prAnomalyTrigger: PrAnomalyTrigger | undefined;
 
     // Load resources needed for commit processing outside TX (§5.4.3)
@@ -364,7 +364,7 @@ export class NormalizationService {
       );
 
       if (!normalizedEvent) {
-        outcome = 'duplicate';
+        outcomeState.value = 'duplicate';
         return;
       }
 
@@ -398,12 +398,12 @@ export class NormalizationService {
         commitsInserted === 0 &&
         commitsExcluded > 0
       ) {
-        outcome = 'dropped_no_commits';
+        outcomeState.value = 'dropped_no_commits';
       }
     });
 
     // ── Step 10: Post-TX side effects (§5.4.3) ───────────────────────────────
-    if (outcome !== 'duplicate' && normalizedEventId) {
+    if (outcomeState.value !== 'duplicate' && normalizedEventId) {
       if (eventData.event_type === 'force_push') {
         // Force push critical anomaly notification stub
         const fp = eventData as ForcePushEventData;
@@ -484,7 +484,7 @@ export class NormalizationService {
 
     return {
       rawEventId,
-      outcome:           outcome === 'error' ? 'normalized' : outcome,
+      outcome:           outcomeState.value === 'error' ? 'normalized' : outcomeState.value,
       normalizedEventId,
       authorMembershipId,
       commitsInserted,

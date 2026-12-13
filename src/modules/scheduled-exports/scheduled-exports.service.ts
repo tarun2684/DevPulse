@@ -56,7 +56,7 @@ export interface ScheduledExportsServiceDeps {
   scheduledExportsRepo: ScheduledExportsRepository;
   auditRepo:            AuditRepository;
   planResolver:         PlanResolver;
-  withTransaction:      <T>(fn: (tx: DatabaseTransaction) => Promise<T>) => Promise<T>;
+  withTransaction:      DatabaseTransaction;
   /** Returns workspace timezone string e.g. "America/New_York". */
   getWorkspaceTimezone: (workspaceId: WorkspaceId) => Promise<string>;
   logger: {
@@ -217,20 +217,21 @@ export class ScheduledExportsService {
         next_run_at:        nextRunAt,
       });
 
-      await this.deps.auditRepo.insert(tx, {
-        workspace_id:  workspaceId,
-        actor_user_id: actorId,
-        action_type:   AuditActionType.SCHEDULED_EXPORT_CREATED,
-        target_type:   'scheduled_export',
-        target_id:     row.id,
-        prior_state:   null,
-        new_state:     {
+      await this.deps.auditRepo.insert({
+        workspaceId,
+        actorUserId: actorId,
+        actionType: AuditActionType.SCHEDULED_EXPORT_CREATED,
+        targetType: 'scheduled_export',
+        targetId: row.id,
+        priorState: null,
+        newState: {
           kind:           row.kind,
           frequency:      row.frequency,
           recipient_email: row.recipient_email, // captured for security audit
           next_run_at:    row.next_run_at.toISOString(),
         },
-      });
+        metadata: {},
+      }, tx);
 
       return serializeRow(row);
     });
@@ -298,26 +299,27 @@ export class ScheduledExportsService {
 
       if (!updated) throw new AppError('SCHEDULED_EXPORT_NOT_FOUND');
 
-      await this.deps.auditRepo.insert(tx, {
-        workspace_id:  workspaceId,
-        actor_user_id: actorId,
-        action_type:   AuditActionType.SCHEDULED_EXPORT_UPDATED,
-        target_type:   'scheduled_export',
-        target_id:     id,
-        prior_state:   {
+      await this.deps.auditRepo.insert({
+        workspaceId,
+        actorUserId: actorId,
+        actionType: AuditActionType.SCHEDULED_EXPORT_UPDATED,
+        targetType: 'scheduled_export',
+        targetId: id,
+        priorState: {
           kind:            existing.kind,
           frequency:       existing.frequency,
           recipient_email: existing.recipient_email,
           active:          existing.active,
         },
-        new_state: {
+        newState: {
           kind:            updated.kind,
           frequency:       updated.frequency,
           recipient_email: updated.recipient_email,
           active:          updated.active,
           next_run_at:     updated.next_run_at.toISOString(),
         },
-      });
+        metadata: {},
+      }, tx);
 
       return serializeRow(updated);
     });
@@ -338,20 +340,21 @@ export class ScheduledExportsService {
     }
 
     await this.deps.withTransaction(async (tx) => {
-      await this.deps.auditRepo.insert(tx, {
-        workspace_id:  workspaceId,
-        actor_user_id: actorId,
-        action_type:   AuditActionType.SCHEDULED_EXPORT_DELETED,
-        target_type:   'scheduled_export',
-        target_id:     id,
-        prior_state:   {
+      await this.deps.auditRepo.insert({
+        workspaceId,
+        actorUserId: actorId,
+        actionType: AuditActionType.SCHEDULED_EXPORT_DELETED,
+        targetType: 'scheduled_export',
+        targetId: id,
+        priorState: {
           kind:            existing.kind,
           frequency:       existing.frequency,
           recipient_email: existing.recipient_email,
           active:          existing.active,
         },
-        new_state: null,
-      });
+        newState: null,
+        metadata: {},
+      }, tx);
 
       await this.deps.scheduledExportsRepo.deleteById(tx, id, workspaceId);
     });

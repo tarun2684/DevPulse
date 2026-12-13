@@ -41,7 +41,7 @@ import { AppError }                            from '../../src/shared/errors/cod
 import { ReportScheduleService }               from '../../src/modules/report-schedule/report-schedule.service.js';
 import type { HolidayCalendarRepository, HolidayRow, HolidayId } from '../../src/modules/report-schedule/holiday-calendar.repository.js';
 import type { LeaveEntriesRepository, LeaveEntryRow, LeaveEntryId } from '../../src/modules/report-schedule/leave-entries.repository.js';
-import type { WorkspacesRepository }           from '../../src/modules/workspaces/workspaces.repository.js';
+import type { WorkspacesRepository, WorkspaceRow } from '../../src/modules/workspaces/workspaces.repository.js';
 import type { AuditRepository }               from '../../src/modules/audit/audit.repository.js';
 import type { WorkspaceId, UserId, MembershipId } from '../../src/shared/types/branded.js';
 import {
@@ -60,7 +60,7 @@ const mkMemId = (n: number) => `mem-${n}` as MembershipId;
 const mkHolId = (n: number) => `hol-${n}` as HolidayId;
 const mkLvId  = (n: number) => `lv-${n}`  as LeaveEntryId;
 
-function makeWorkspaceRow(tz = 'Asia/Calcutta') {
+function makeWorkspaceRow(tz = 'Asia/Calcutta'): WorkspaceRow {
   return {
     id:               mkWsId(1),
     slug:             'test',
@@ -76,6 +76,8 @@ function makeWorkspaceRow(tz = 'Asia/Calcutta') {
     report_channels:  ['email', 'in_app'],
     weekend_skip:     true,
     pseudonymise:     false,
+    status: 'active',
+    delete_at: null,
     deleted_at:       null,
     created_at:       new Date(),
     updated_at:       new Date(),
@@ -186,7 +188,7 @@ class FakeAuditRepository implements Partial<AuditRepository> {
   async insert(event: unknown, _tx: unknown): Promise<void> { this.log.push(event); }
 }
 
-async function withTx<T>(fn: (tx: unknown) => Promise<T>): Promise<T> { return fn({}); }
+async function withTx<T>(fn: (tx: any) => Promise<T>): Promise<T> { return fn({}); }
 
 class FakeReportsQueue {
   async remove(_jobId: string): Promise<void> { return undefined; }

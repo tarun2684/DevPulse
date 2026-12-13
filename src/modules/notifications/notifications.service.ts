@@ -31,10 +31,21 @@ import {
   NOTIFICATION_PAYLOAD_SCHEMAS,
   NotificationType,
   type NotificationRequest,
+  type UserNotificationRequest,
 } from './types.js';
 import type { EmailSender } from './email-sender.interface.js';
-import { buildEmailTemplate, buildBatchDigestEmailTemplate } from './email-template-builder.js';
-import type { WorkspaceId, UserId, MembershipId } from '../../shared/types/branded.js';
+import {
+  buildEmailTemplate,
+  buildPlainTextEmailTemplate,
+  buildBatchDigestEmailTemplate,
+} from './email-template-builder.js';
+import {
+  toMembershipId,
+  toWorkspaceId,
+  type WorkspaceId,
+  type UserId,
+  type MembershipId,
+} from '../../shared/types/branded.js';
 import type { ConsentGuard } from '../consent/consent.guard.js';
 import type { MembershipsRepository } from '../memberships/memberships.repository.js';
 import type { WorkspacesRepository } from '../workspaces/workspaces.repository.js';
@@ -47,6 +58,21 @@ export interface RecipientUser {
   userId:    UserId;
   email:     string;
   membershipId?: MembershipId;
+}
+
+type NotificationPreferenceSettings = Pick<
+  NotificationPreferenceRow,
+  | 'email_enabled'
+  | 'in_app_enabled'
+  | 'push_enabled'
+  | 'frequency'
+  | 'quiet_hours_start'
+  | 'quiet_hours_end'
+  | 'timezone'
+>;
+
+function defaultPreference(): NotificationPreferenceSettings {
+  return DEFAULT_NOTIFICATION_PREFERENCE;
 }
 
 export interface NotificationsServiceDeps {
@@ -98,7 +124,7 @@ export class NotificationsService {
    * @example
    * effectiveTz(pref, 'America/Chicago') // 'Europe/London' when pref.timezone is set
    */
-  effectiveTz(pref: NotificationPreferenceRow, workspaceTz: string): string {
+  effectiveTz(pref: NotificationPreferenceSettings, workspaceTz: string): string {
     return pref.timezone ?? workspaceTz;
   }
 
@@ -109,7 +135,7 @@ export class NotificationsService {
    * @example
    * isWithinQuietHours(pref, 'America/New_York') // true at 23:00 with 22:00-07:00 config
    */
-  isWithinQuietHours(pref: NotificationPreferenceRow, workspaceTz: string): boolean {
+  isWithinQuietHours(pref: NotificationPreferenceSettings, workspaceTz: string): boolean {
     if (!pref.quiet_hours_start || !pref.quiet_hours_end) return false;
 
     const tz      = this.effectiveTz(pref, workspaceTz);
@@ -136,7 +162,7 @@ export class NotificationsService {
    * @example
    * delayUntilAfterQuietHours(pref, 'America/New_York') // e.g. 28_800_000
    */
-  delayUntilAfterQuietHours(pref: NotificationPreferenceRow, workspaceTz: string): number {
+  delayUntilAfterQuietHours(pref: NotificationPreferenceSettings, workspaceTz: string): number {
     if (!pref.quiet_hours_end) return 0;
     const tz  = this.effectiveTz(pref, workspaceTz);
     const now = DateTime.now().setZone(tz);
@@ -166,7 +192,25 @@ export class NotificationsService {
    *   audienceHint: 'admins_and_managers',
    * });
    */
-  async enqueue(request: NotificationRequest): Promise<void> {
+  async enqueue(request: NotificationRequest | UserNotificationRequest): Promise<void> {
+    if ('recipients' in request) {
+      const recipients = await this.deps.notificationsRepo.listUsersByIds(
+        toWorkspaceId(request.workspaceId),
+        request.recipients.map(recipient => recipient.userId),
+      );
+      await this.enqueueForRecipients({
+        workspaceId: request.workspaceId,
+        type: request.type,
+        recipients,
+        payload: request.payload,
+        sourceAnomalyId: request.sourceAnomalyId,
+        sourceKudosId: request.sourceKudosId,
+        sourceReportId: request.sourceReportId,
+        sourceInsightId: request.sourceInsightId,
+      });
+      return;
+    }
+
     // 1. Validate payload shape.
     const schema = NOTIFICATION_PAYLOAD_SCHEMAS[request.type];
     if (schema) {
@@ -174,7 +218,7 @@ export class NotificationsService {
       if (!result.success) {
         this.deps.logger.warn('notifications.enqueue.invalid_payload', {
           type:   request.type,
-          errors: result.error.errors,
+          errors: result.error.issues,
         });
         // Do not throw — an invalid payload schema should not crash the caller
         // (degradation per Rules §8.4.8 / §9.11). Log and return.
@@ -199,7 +243,7 @@ export class NotificationsService {
 
     // 4. Resolve workspace timezone for quiet-hours.
     const workspace = await this.deps.workspacesRepo.findById(
-      request.workspaceId as WorkspaceId,
+      toWorkspaceId(request.workspaceId),
     );
     const tz = workspace?.timezone ?? 'UTC';
 
@@ -208,13 +252,13 @@ export class NotificationsService {
       const pref = (await this.deps.notificationsRepo.getPreference(
         recipient.userId,
         request.type,
-      )) ?? { user_id: recipient.userId, notification_type: request.type, ...DEFAULT_NOTIFICATION_PREFERENCE };
+      )) ?? defaultPreference();
 
       // warning_anomaly: skip unless the user has explicitly opted in to immediate.
       if (isDefaultBundled && pref.frequency !== 'immediate') continue;
 
       await this.routeToRecipient({
-        workspaceId:      request.workspaceId as WorkspaceId,
+        workspaceId:      toWorkspaceId(request.workspaceId),
         type:             request.type,
         pref,
         config,
@@ -227,6 +271,46 @@ export class NotificationsService {
         sourceInsightId:  request.sourceInsightId,
       });
     }
+  }
+
+  async enqueueForAdmins(
+    workspaceId: WorkspaceId,
+    type: NotificationType,
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    await this.enqueue({
+      workspaceId,
+      type,
+      payload,
+      audienceHint: 'workspace_admins',
+    });
+  }
+
+  async enqueueExternalEmail(input: {
+    type: typeof NotificationType.SCHEDULED_EXPORT_DELIVERED;
+    workspaceId: WorkspaceId;
+    toEmail: string;
+    payload: Record<string, unknown>;
+  }): Promise<void> {
+    const schema = NOTIFICATION_PAYLOAD_SCHEMAS[input.type];
+    const result = schema.safeParse(input.payload);
+    if (!result.success) {
+      this.deps.logger.warn('notifications.enqueueExternalEmail.invalid_payload', {
+        type: input.type,
+        workspaceId: input.workspaceId,
+        errors: result.error.issues,
+      });
+      return;
+    }
+
+    const template = buildEmailTemplate(input.type, input.payload, undefined);
+    await this.deps.emailSender.send({
+      to: input.toEmail,
+      subject: template.subject,
+      htmlBody: template.htmlBody,
+      textBody: template.textBody,
+      notificationType: input.type,
+    });
   }
 
   /**
@@ -256,7 +340,7 @@ export class NotificationsService {
       if (!result.success) {
         this.deps.logger.warn('notifications.enqueueForRecipients.invalid_payload', {
           type:   request.type,
-          errors: result.error.errors,
+          errors: result.error.issues,
         });
         return;
       }
@@ -279,10 +363,10 @@ export class NotificationsService {
       const pref = (await this.deps.notificationsRepo.getPreference(
         recipient.userId,
         request.type,
-      )) ?? { user_id: recipient.userId, notification_type: request.type, ...DEFAULT_NOTIFICATION_PREFERENCE };
+      )) ?? defaultPreference();
 
       await this.routeToRecipient({
-        workspaceId:     request.workspaceId as WorkspaceId,
+        workspaceId:     toWorkspaceId(request.workspaceId),
         type:            request.type,
         pref,
         config,
@@ -310,7 +394,7 @@ export class NotificationsService {
   private async routeToRecipient(input: {
     workspaceId:     WorkspaceId;
     type:            string;
-    pref:            NotificationPreferenceRow;
+    pref:            NotificationPreferenceSettings;
     config:          (typeof NOTIFICATION_CONFIG)[keyof typeof NOTIFICATION_CONFIG];
     recipient:       { userId: UserId; email: string };
     payload:         Record<string, unknown>;
@@ -406,40 +490,45 @@ export class NotificationsService {
 
     switch (audienceHint) {
       case 'admins_and_managers':
-        return this.deps.membershipsRepo.listUsersByRoles(
-          workspaceId as WorkspaceId,
+        return this.deps.notificationsRepo.listUsersByRoles(
+          toWorkspaceId(workspaceId),
           ['admin', 'manager'],
         );
 
       case 'workspace_admins':
-        return this.deps.membershipsRepo.listUsersByRoles(
-          workspaceId as WorkspaceId,
+        return this.deps.notificationsRepo.listUsersByRoles(
+          toWorkspaceId(workspaceId),
           ['admin'],
         );
 
       case 'workspace_managers':
-        return this.deps.membershipsRepo.listUsersByRoles(
-          workspaceId as WorkspaceId,
+        return this.deps.notificationsRepo.listUsersByRoles(
+          toWorkspaceId(workspaceId),
           ['manager'],
         );
 
       case 'report_recipients':
         // audienceSubjectId = project_id; falls back to all managers if not set.
-        return this.deps.membershipsRepo.listReportRecipients(
-          workspaceId as WorkspaceId,
-          audienceSubjectId ?? null,
-        );
+        return audienceSubjectId
+          ? this.deps.notificationsRepo.listReportRecipients(
+              toWorkspaceId(workspaceId),
+              audienceSubjectId,
+            )
+          : this.deps.notificationsRepo.listUsersByRoles(
+              toWorkspaceId(workspaceId),
+              ['admin', 'manager'],
+            );
 
       case 'pr_author': {
         // audienceSubjectId = membership_id of the PR author.
         if (!audienceSubjectId) return [];
-        const user = await this.deps.membershipsRepo.findUserByMembership(
-          audienceSubjectId as MembershipId,
+        const user = await this.deps.notificationsRepo.findUserByMembership(
+          toMembershipId(audienceSubjectId),
         );
         if (!user) return [];
         // Also include admins per PRD §8.3 ("workspace admins").
-        const admins = await this.deps.membershipsRepo.listUsersByRoles(
-          workspaceId as WorkspaceId,
+        const admins = await this.deps.notificationsRepo.listUsersByRoles(
+          toWorkspaceId(workspaceId),
           ['admin'],
         );
         const recipients = [user, ...admins.filter(a => a.userId !== user.userId)];
@@ -448,8 +537,8 @@ export class NotificationsService {
 
       case 'developer_self': {
         if (!audienceSubjectId) return [];
-        const user = await this.deps.membershipsRepo.findUserByMembership(
-          audienceSubjectId as MembershipId,
+        const user = await this.deps.notificationsRepo.findUserByMembership(
+          toMembershipId(audienceSubjectId),
         );
         return user ? [user] : [];
       }
@@ -457,29 +546,32 @@ export class NotificationsService {
       case 'developer_and_manager': {
         // Rules §4.2.1 — ConsentGuard enforced before adding manager.
         if (!audienceSubjectId) return [];
-        const developer = await this.deps.membershipsRepo.findUserByMembership(
-          audienceSubjectId as MembershipId,
+        const developer = await this.deps.notificationsRepo.findUserByMembership(
+          toMembershipId(audienceSubjectId),
         );
         if (!developer || !developer.membershipId) return [];
 
         const recipients: RecipientUser[] = [developer];
 
         // Add managers only when consent is granted.
-        const managers = await this.deps.membershipsRepo.listUsersByRoles(
-          workspaceId as WorkspaceId,
+        const managers = await this.deps.notificationsRepo.listUsersByRoles(
+          toWorkspaceId(workspaceId),
           ['manager'],
         );
         for (const manager of managers) {
           if (!manager.membershipId) continue;
           try {
-            // assertCanView returns 'full' or throws; 'aggregate_only' means the
-            // manager does not get this individual notification.
-            const decision = this.deps.consentGuard.assertCanView(
-              { membershipId: manager.membershipId, role: 'manager' } as any,
-              { membershipId: developer.membershipId },
+            const decision = await this.deps.consentGuard.assertCanView(
+              {
+                membershipId: manager.membershipId,
+                userId: manager.userId,
+                role: 'manager',
+                workspaceId: toWorkspaceId(workspaceId),
+              },
+              developer.membershipId,
               managerConsentScope ?? 'metrics',
             );
-            if (decision === 'full') recipients.push(manager);
+            if (decision.decision === 'full') recipients.push(manager);
           } catch {
             // CONSENT_NOT_GRANTED or TRACKING_PAUSED — skip this manager.
           }
@@ -489,8 +581,8 @@ export class NotificationsService {
 
       case 'kudos_recipient': {
         if (!audienceSubjectId) return [];
-        const user = await this.deps.membershipsRepo.findUserByMembership(
-          audienceSubjectId as MembershipId,
+        const user = await this.deps.notificationsRepo.findUserByMembership(
+          toMembershipId(audienceSubjectId),
         );
         return user ? [user] : [];
       }
@@ -528,9 +620,11 @@ export class NotificationsService {
     sourceKudosId?:   string;
     sourceReportId?:  string;
     sourceInsightId?: string;
-    channels:         NotificationChannel[];
+    email?:           { subject: string; body: string };
+    channels?:        NotificationChannel[];
   }): Promise<void> {
-    for (const channel of input.channels) {
+    const channels: NotificationChannel[] = input.channels ?? ['email', 'in_app'];
+    for (const channel of channels) {
       await this.deps.notificationsRepo.insertDelivered({
         workspaceId:     input.workspaceId,
         userId:          input.userId,
@@ -544,7 +638,9 @@ export class NotificationsService {
       });
 
       if (channel === 'email') {
-        const tmpl = buildEmailTemplate(input.type, input.payload, undefined);
+        const tmpl = input.email
+          ? buildPlainTextEmailTemplate(input.email.subject, input.email.body, undefined)
+          : buildEmailTemplate(input.type, input.payload, undefined);
         try {
           await this.deps.emailSender.send({
             to:               input.userEmail,
@@ -590,7 +686,7 @@ export class NotificationsService {
     sourceInsightId?:    string;
   }): Promise<void> {
     const pref = (await this.deps.notificationsRepo.getPreference(input.userId, input.type))
-      ?? { user_id: input.userId, notification_type: input.type, ...DEFAULT_NOTIFICATION_PREFERENCE };
+      ?? defaultPreference();
 
     if (!pref.in_app_enabled) return;
     if (this.isWithinQuietHours(pref, input.workspaceTimezone)) return;
@@ -630,7 +726,7 @@ export class NotificationsService {
     const batchId = randomUUID();
 
     const pref = (await this.deps.notificationsRepo.getPreference(userId, 'batch_digest'))
-      ?? { user_id: userId, notification_type: 'batch_digest', ...DEFAULT_NOTIFICATION_PREFERENCE };
+      ?? defaultPreference();
 
     // Use the user's preference timezone if set, otherwise the workspace timezone.
     const tz = this.effectiveTz(pref, workspaceTimezone);

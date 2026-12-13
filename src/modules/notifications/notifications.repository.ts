@@ -10,7 +10,14 @@
  */
 
 import type { DatabaseClient } from '../../shared/db/types.js';
-import type { WorkspaceId, UserId } from '../../shared/types/branded.js';
+import {
+  toMembershipId,
+  toUserId,
+  type MembershipId,
+  type Role,
+  type WorkspaceId,
+  type UserId,
+} from '../../shared/types/branded.js';
 import type { NotificationType } from './types.js';
 
 // ── Row types ─────────────────────────────────────────────────────────────────
@@ -120,6 +127,108 @@ export interface InsertNotificationInput {
 
 export class NotificationsRepository {
   constructor(private readonly db: DatabaseClient) {}
+
+  async listUsersByIds(
+    workspaceId: WorkspaceId,
+    userIds: readonly UserId[],
+  ): Promise<Array<{ userId: UserId; email: string }>> {
+    if (userIds.length === 0) return [];
+
+    const { rows } = await this.db.query<{ user_id: string; email: string }>(
+      `SELECT DISTINCT m.user_id, u.email
+       FROM memberships m
+       JOIN users u ON u.id = m.user_id
+       WHERE m.workspace_id = $1::uuid
+         AND m.user_id = ANY($2::uuid[])
+         AND m.status = 'active'
+       ORDER BY m.user_id`,
+      [workspaceId, userIds],
+    );
+
+    return rows.map(row => ({ userId: toUserId(row.user_id), email: row.email }));
+  }
+
+  async listUsersByRoles(
+    workspaceId: WorkspaceId,
+    roles: readonly Role[],
+  ): Promise<Array<{ userId: UserId; email: string; membershipId: MembershipId }>> {
+    if (roles.length === 0) return [];
+
+    const { rows } = await this.db.query<{
+      user_id: string;
+      membership_id: string;
+      email: string;
+    }>(
+      `SELECT m.user_id, m.id AS membership_id, u.email
+       FROM memberships m
+       JOIN users u ON u.id = m.user_id
+       WHERE m.workspace_id = $1::uuid
+         AND m.status = 'active'
+         AND m.role = ANY($2::text[])
+       ORDER BY u.full_name, m.id`,
+      [workspaceId, roles],
+    );
+
+    return rows.map(row => ({
+      userId: toUserId(row.user_id),
+      email: row.email,
+      membershipId: toMembershipId(row.membership_id),
+    }));
+  }
+
+  async findUserByMembership(
+    membershipId: MembershipId,
+  ): Promise<{ userId: UserId; email: string; membershipId: MembershipId } | null> {
+    const { rows } = await this.db.query<{
+      user_id: string;
+      membership_id: string;
+      email: string;
+    }>(
+      `SELECT m.user_id, m.id AS membership_id, u.email
+       FROM memberships m
+       JOIN users u ON u.id = m.user_id
+       WHERE m.id = $1::uuid
+         AND m.status = 'active'`,
+      [membershipId],
+    );
+    const row = rows[0];
+    return row
+      ? {
+          userId: toUserId(row.user_id),
+          email: row.email,
+          membershipId: toMembershipId(row.membership_id),
+        }
+      : null;
+  }
+
+  async listReportRecipients(
+    workspaceId: WorkspaceId,
+    projectId: string,
+  ): Promise<Array<{ userId: UserId; email: string; membershipId: MembershipId }>> {
+    const { rows } = await this.db.query<{
+      user_id: string;
+      membership_id: string;
+      email: string;
+    }>(
+      `SELECT DISTINCT m.user_id, m.id AS membership_id, u.email
+       FROM project_report_subscriptions prs
+       JOIN memberships m
+         ON m.user_id = prs.user_id
+        AND m.workspace_id = prs.workspace_id
+       JOIN users u ON u.id = m.user_id
+       WHERE prs.workspace_id = $1::uuid
+         AND prs.project_id = $2::uuid
+         AND m.status = 'active'
+       ORDER BY m.user_id, m.id`,
+      [workspaceId, projectId],
+    );
+
+    return rows.map(row => ({
+      userId: toUserId(row.user_id),
+      email: row.email,
+      membershipId: toMembershipId(row.membership_id),
+    }));
+  }
 
   // ── Preferences ────────────────────────────────────────────────────────────
 

@@ -13,7 +13,7 @@
 import { readFileSync }              from 'fs';
 import { join, dirname }             from 'path';
 import { fileURLToPath }             from 'url';
-import type { DatabaseClient, DatabaseTransaction } from '../../shared/db/types.js';
+import type { DatabaseClient } from '../../shared/db/types.js';
 import type { WorkspaceId, MembershipId, UserId }   from '../../shared/types/branded.js';
 import type {
   SkillProfileRow,
@@ -92,7 +92,7 @@ export class SkillProfileRepository {
   async updateSharing(
     membershipId:      MembershipId,
     sharedWithManager: boolean,
-    client:            DatabaseTransaction,
+    client:            DatabaseClient,
   ): Promise<ShareUpdateRow | null> {
     const result = await client.query<ShareUpdateRow>(
       Q.updateSharing,

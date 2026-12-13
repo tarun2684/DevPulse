@@ -42,10 +42,10 @@ import { CommitContextScoreService }    from './commit-context-score.service.js'
 import type { ConsentGuard }            from '../consent/consent.guard.js';
 import type { ViewerContext }           from '../consent/consent.guard.js';
 import type { WorkspacesRepository }   from '../workspaces/workspaces.repository.js';
-import type { MembershipsRepository }  from '../members/memberships.repository.js';
+import type { MembershipsRepository }  from '../memberships/memberships.repository.js';
 import type { WorkspaceId, MembershipId } from '../../shared/types/branded.js';
 import type { AuditLogRepository }     from '../../shared/audit/audit-log.repository.js';
-import type { DatabaseClient }         from '../../shared/db/types.js';
+import type { DatabaseTransaction }    from '../../shared/db/types.js';
 import type { PlanResolver }           from '../../shared/billing/plan-limits.js';
 import { hasCapability }               from '../billing/plans.js';
 import { nextPlan }                    from '../billing/plans.js';
@@ -123,7 +123,7 @@ export class CommitContextScoreController {
     private readonly membershipsRepo: MembershipsRepository,
     private readonly consentGuard:    ConsentGuard,
     private readonly auditLog:        AuditLogRepository,
-    private readonly db:              DatabaseClient,
+    private readonly withTransaction: DatabaseTransaction,
     private readonly planResolver:    PlanResolver,
   ) {}
 
@@ -184,7 +184,10 @@ export class CommitContextScoreController {
       const workspace = await this.workspacesRepo.findById(workspaceId as WorkspaceId);
       if (!workspace) throw new AppError('WORKSPACE_NOT_FOUND', { workspaceId });
 
-      const membership = await this.membershipsRepo.findById(membershipId as MembershipId);
+      const membership = await this.membershipsRepo.findById(
+        membershipId as MembershipId,
+        workspaceId as WorkspaceId,
+      );
       if (!membership) throw new AppError('MEMBERSHIP_NOT_FOUND', { membershipId });
 
       // Enforce ConsentGuard at READ time (Rules §4.2.1)
@@ -313,7 +316,7 @@ export class CommitContextScoreController {
       CommitContextScoreService.validateWeights(body);
 
       // Write + audit in a single transaction (Rules §5.6.1)
-      const weights = await this.db.transaction(async (tx: DatabaseClient) => {
+      const weights = await this.withTransaction(async (tx) => {
         const updated = await this.scoreRepo.upsertWeights(
           workspaceId as WorkspaceId,
           body,

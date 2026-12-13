@@ -234,20 +234,13 @@ describe('security-item-05: No source code content stored (payload stripper)', (
 
     const stripped = stripSourceCode(payload);
 
-    // @ts-expect-error — accessing stripped dynamic object
     expect(stripped.commits[0].patch).toBe('[SOURCE_CODE_STRIPPED]');
-    // @ts-expect-error
     expect(stripped.commits[0].diff).toBe('[SOURCE_CODE_STRIPPED]');
-    // @ts-expect-error
     expect(stripped.merge_request.changes[0].diff).toBe('[SOURCE_CODE_STRIPPED]');
-    // @ts-expect-error
     expect(stripped.merge_request.changes[0].blob_content).toBe('[SOURCE_CODE_STRIPPED]');
     // Non-code metadata preserved
-    // @ts-expect-error
     expect(stripped.ref).toBe('refs/heads/main');
-    // @ts-expect-error
     expect(stripped.commits[0].id).toBe('abc123');
-    // @ts-expect-error
     expect(stripped.commits[0].message).toBe('fix: login bug');
   });
 
@@ -256,9 +249,7 @@ describe('security-item-05: No source code content stored (payload stripper)', (
     const payload   = { content: bigString, message: 'short' };
 
     const stripped = stripSourceCode(payload);
-    // @ts-expect-error
     expect(stripped.content).toBe('[SOURCE_CODE_STRIPPED]');
-    // @ts-expect-error
     expect(stripped.message).toBe('short');
   });
 
@@ -268,9 +259,7 @@ describe('security-item-05: No source code content stored (payload stripper)', (
       file_path:            'src/MyClass.ts',
     };
     const stripped = stripSourceCode(payload);
-    // @ts-expect-error
     expect(stripped.encoded_file_content).toBe('[SOURCE_CODE_STRIPPED]');
-    // @ts-expect-error
     expect(stripped.file_path).toBe('src/MyClass.ts');
   });
 

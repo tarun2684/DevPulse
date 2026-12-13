@@ -234,7 +234,7 @@ export function createNotificationsController(
           };
           cursor = { createdAt: new Date(decoded.createdAt), id: decoded.id };
         } catch {
-          throw new AppError(ERROR_CODES.VALIDATION_ERROR, 'Invalid cursor value.');
+          throw new AppError('VALIDATION_ERROR', { reason: 'Invalid cursor value.' });
         }
       }
 
@@ -269,12 +269,12 @@ export function createNotificationsController(
       const notificationId  = req.params['id'];
 
       if (!notificationId) {
-        throw new AppError(ERROR_CODES.VALIDATION_ERROR, 'Notification id is required.');
+        throw new AppError('VALIDATION_ERROR', { reason: 'Notification id is required.' });
       }
 
       const updated = await repo.markNotificationReadAt(notificationId, userId, workspaceId);
       if (!updated) {
-        throw new AppError(ERROR_CODES.NOTIFICATION_NOT_FOUND);
+        throw new AppError('NOTIFICATION_NOT_FOUND');
       }
 
       res.json({ notification: serializeNotification(updated) });
@@ -395,12 +395,12 @@ export function createNotificationsController(
       const tokenId = req.params['tokenId'];
 
       if (!tokenId) {
-        throw new AppError(ERROR_CODES.VALIDATION_ERROR, 'Token id is required.');
+        throw new AppError('VALIDATION_ERROR', { reason: 'Token id is required.' });
       }
 
       const deleted = await service.deletePushToken(tokenId, userId);
       if (!deleted) {
-        throw new AppError(ERROR_CODES.PUSH_TOKEN_NOT_FOUND);
+        throw new AppError('PUSH_TOKEN_NOT_FOUND');
       }
 
       res.status(204).send();
@@ -457,12 +457,12 @@ export function createNotificationsController(
       const notificationId = req.params['id'];
 
       if (!notificationId) {
-        throw new AppError(ERROR_CODES.VALIDATION_ERROR, 'Notification id is required.');
+        throw new AppError('VALIDATION_ERROR', { reason: 'Notification id is required.' });
       }
 
       const row = await service.markReadUserScoped(notificationId, userId);
       if (!row) {
-        throw new AppError(ERROR_CODES.NOTIFICATION_NOT_FOUND);
+        throw new AppError('NOTIFICATION_NOT_FOUND');
       }
 
       res.json({ notification: serializeNotification(row) });
@@ -510,7 +510,7 @@ export function createNotificationsController(
       const notificationId = req.params['id'];
 
       if (!notificationId) {
-        throw new AppError(ERROR_CODES.VALIDATION_ERROR, 'Notification id is required.');
+        throw new AppError('VALIDATION_ERROR', { reason: 'Notification id is required.' });
       }
 
       const deliveries = await repo.getDeliveriesForNotification(notificationId);

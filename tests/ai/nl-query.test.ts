@@ -219,7 +219,7 @@ class FakeNlQueryRepository extends NlQueryRepository {
   }
 }
 
-async function withTx<T>(fn: (tx: unknown) => Promise<T>): Promise<T> { return fn({}); }
+async function withTx<T>(fn: (tx: any) => Promise<T>): Promise<T> { return fn({}); }
 
 /** Builds a full NlQueryService with sensible defaults. */
 function makeService(opts: {

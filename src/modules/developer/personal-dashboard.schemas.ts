@@ -74,7 +74,7 @@ export const CommitContextScoreDetailSchema = z.object({
   spread:                      z.number().min(0).max(100).nullable(),
   active_days_in_window:       z.number().int().min(0),
   /** Snapshot of weights used at compute time. */
-  weights_used:                z.record(z.number()),
+  weights_used:                z.record(z.string(), z.number()),
   /** Score delta vs 7 days ago. null when no prior row. */
   trend_7d:                    z.number().nullable(),
   /** Score delta vs 30 days ago. null when no prior row. */

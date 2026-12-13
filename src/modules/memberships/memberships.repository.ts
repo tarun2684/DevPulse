@@ -5,7 +5,7 @@
  */
 
 import type { DatabaseClient } from '../../shared/db/types.js';
-import type { MembershipId, WorkspaceId, ConsentState, Role } from '../../shared/types/branded.js';
+import type { MembershipId, WorkspaceId, ConsentState, Role, UserId } from '../../shared/types/branded.js';
 
 /** Membership row joined with consent_state columns. */
 export interface MembershipWithConsent {
@@ -29,6 +29,45 @@ export interface MembershipWithConsent {
 
 export class MembershipsRepository {
   constructor(private readonly db: DatabaseClient) {}
+
+  async findActiveForUserAndWorkspace(
+    userId: UserId,
+    workspaceId: WorkspaceId,
+    client: DatabaseClient = this.db,
+  ): Promise<{
+    id: MembershipId;
+    workspace_id: WorkspaceId;
+    user_id: UserId;
+    role: Role;
+    timezone: string;
+    retention_months: number;
+    pseudonymise: boolean;
+    pseudonymise_names: boolean;
+  } | null> {
+    const { rows } = await client.query<{
+      id: MembershipId;
+      workspace_id: WorkspaceId;
+      user_id: UserId;
+      role: Role;
+      timezone: string;
+      retention_months: number;
+      pseudonymise: boolean;
+      pseudonymise_names: boolean;
+    }>(
+      `SELECT m.id, m.workspace_id, m.user_id, m.role, w.timezone,
+              w.retention_months, w.pseudonymise,
+              COALESCE(wf.pseudonymise_names, FALSE) AS pseudonymise_names
+       FROM memberships m
+       INNER JOIN workspaces w ON w.id = m.workspace_id
+       LEFT JOIN workspace_flags wf ON wf.workspace_id = w.id
+       WHERE m.user_id = $1::uuid
+         AND m.workspace_id = $2::uuid
+         AND m.status = 'active'
+         AND w.deleted_at IS NULL`,
+      [userId, workspaceId],
+    );
+    return rows[0] ?? null;
+  }
 
   async findWithConsent(
     membershipId: MembershipId,

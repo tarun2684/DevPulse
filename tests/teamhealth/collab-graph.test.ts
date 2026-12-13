@@ -26,7 +26,7 @@ import { CollabGraphService }       from '../../src/modules/teamhealth/collab-gr
 import type { CollabGraphServiceDeps } from '../../src/modules/teamhealth/collab-graph.service.js';
 import type { CollabGraphRepository, EdgeWithNamesRow, DensityRow } from '../../src/modules/teamhealth/collab-graph.repository.js';
 import type { ConsentGuard, ViewerContext }    from '../../src/modules/consent/consent.guard.js';
-import type { BillingPlanResolver }            from '../../src/modules/billing/billing-plan-resolver.js';
+import type { PlanResolver }                    from '../../src/shared/billing/plan-limits.js';
 import type { MembershipId, WorkspaceId }      from '../../src/shared/types/branded.js';
 import type { ConsentDecision }                from '../../src/shared/types/branded.js';
 
@@ -113,11 +113,9 @@ function buildService(opts: BuildOptions = {}) {
     buildDecisionMap: vi.fn().mockResolvedValue(decisionMap),
   } as unknown as ConsentGuard;
 
-  const planResolver: BillingPlanResolver = {
-    resolveForWorkspace: vi.fn().mockResolvedValue({
-      capabilities: { collaborationGraph: planCollab },
-    }),
-  } as unknown as BillingPlanResolver;
+  const planResolver: PlanResolver = {
+    resolvePlan: vi.fn().mockResolvedValue(planCollab ? 'growth' : 'free'),
+  } as unknown as PlanResolver;
 
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 

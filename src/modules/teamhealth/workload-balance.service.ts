@@ -201,12 +201,14 @@ export class WorkloadBalanceService {
 
     // ── 7. Persist to insights table ──────────────────────────────────────
     const sourceDataRef = {
-      promptKey:   'workload_balance',
+      metricKey: 'workload_balance',
       periodStart,
-      weeklyAggregateCount:     inputs.weeklyAggregates.length,
-      projectConcentrationCount: inputs.projectConcentrations.length,
-      // Store aggregate-level metrics only — no individual membership IDs.
-      weeklyAggregates: inputs.weeklyAggregates.map((r) => ({
+      periodEnd: periodStart,
+      value: {
+        weeklyAggregateCount: inputs.weeklyAggregates.length,
+        projectConcentrationCount: inputs.projectConcentrations.length,
+        // Store aggregate-level metrics only — no individual membership IDs.
+        weeklyAggregates: inputs.weeklyAggregates.map((r) => ({
         period_start:             r.period_start,
         total_commits:            r.total_commits,
         active_members_count:     r.active_members_count,
@@ -215,12 +217,13 @@ export class WorkloadBalanceService {
         collaboration_density:    r.collaboration_density,
         avg_pr_cycle_time_seconds: r.avg_pr_cycle_time_seconds,
         pr_merge_rate:            r.pr_merge_rate,
-      })),
-      projectConcentrations: inputs.projectConcentrations.map((r) => ({
+        })),
+        projectConcentrations: inputs.projectConcentrations.map((r) => ({
         project_name:       r.project_name,
         concentration_index: r.concentration_index,
         period_start:        r.period_start,
-      })),
+        })),
+      },
     };
 
     const row = await insightsRepo.insertInsight({

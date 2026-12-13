@@ -61,7 +61,7 @@ export async function registerHardDeleteJob(queue: Queue): Promise<void> {
     HARD_DELETE_JOB_NAME,
     {},
     {
-      repeat:       { cron: '0 4 * * *', utc: true },
+      repeat:       { pattern: '0 4 * * *', tz: 'UTC' },
       jobId:        `${HARD_DELETE_JOB_NAME}.cron`,
       removeOnComplete: 50,
       removeOnFail:     100,

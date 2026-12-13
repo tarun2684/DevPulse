@@ -21,7 +21,7 @@
  * Rules §8.3.1 — CollabGraphQuerySchema validates all request params.
  */
 
-import { buildErrorEnvelope }       from '../../shared/errors/codes.js';
+import { AppError, buildErrorEnvelope } from '../../shared/errors/codes.js';
 import type { Request, Response }   from '../http/types.js';
 import type { CollabGraphService }  from './collab-graph.service.js';
 import type { WorkspaceId }         from '../../shared/types/branded.js';
@@ -91,8 +91,7 @@ export class CollabGraphController {
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       res.status(400).json(buildErrorEnvelope(
-        'VALIDATION_ERROR',
-        issue?.message ?? 'Invalid query parameters.',
+        new AppError('VALIDATION_ERROR', { reason: issue?.message ?? 'Invalid query parameters.' }),
         req.correlationId,
       ));
       return;
@@ -103,8 +102,7 @@ export class CollabGraphController {
     // ── 2. Workspace membership scope check ───────────────────────────────
     if (!req.workspaceMembership || req.workspaceMembership.workspaceId !== workspaceId) {
       res.status(403).json(buildErrorEnvelope(
-        'FORBIDDEN',
-        'Not a member of this workspace.',
+        new AppError('FORBIDDEN_ROLE', { reason: 'Not a member of this workspace.' }),
         req.correlationId,
       ));
       return;

@@ -14,10 +14,10 @@
  * interface, so repositories accept either without knowing which they got.
  */
 export interface DatabaseClient {
-  query<T extends Record<string, unknown>>(
+  query<T = Record<string, unknown>>(
     sql:    string,
     params?: unknown[],
-  ): Promise<{ rows: T[] }>;
+  ): Promise<{ rows: T[]; rowCount?: number | null }>;
 }
 
 /**
@@ -36,6 +36,11 @@ export interface DatabaseClient {
  *   return result;
  * });
  */
+export interface DatabaseTransactionOptions {
+  isolationLevel?: 'READ COMMITTED' | 'REPEATABLE READ' | 'SERIALIZABLE';
+}
+
 export type DatabaseTransaction = <T>(
   fn: (tx: DatabaseClient) => Promise<T>,
+  options?: DatabaseTransactionOptions,
 ) => Promise<T>;

@@ -37,7 +37,7 @@ export class ProjectKpisController {
       const parsed = ProjectKpiQuerySchema.safeParse(req.query);
       if (!parsed.success) {
         throw new AppError('VALIDATION_ERROR', {
-          message: parsed.error.errors.map((e) => e.message).join('; '),
+          message: parsed.error.issues.map((e) => e.message).join('; '),
         });
       }
 

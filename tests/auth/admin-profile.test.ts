@@ -190,7 +190,7 @@ class FakeAuditRepository implements Partial<AuditRepository> {
   async insert(event: unknown, _tx: unknown): Promise<void> { this.log.push(event); }
 }
 
-async function withTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
+async function withTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
   return fn({});
 }
 

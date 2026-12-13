@@ -275,7 +275,7 @@ export class AuditService {
     });
 
     if (!job.id) {
-      throw new AppError(ERROR_CODES.INTERNAL_ERROR, 'Failed to enqueue export job');
+      throw new AppError('INTERNAL_ERROR', { reason: 'Failed to enqueue export job' });
     }
 
     return { exportJobId: job.id };

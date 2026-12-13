@@ -31,7 +31,7 @@ import {
   TwoFaEnforcementBodySchema,
 }                                               from './totp.schemas.js';
 import type { TotpService }                     from './totp.service.js';
-import type { UserId }                          from '../../shared/types/branded.js';
+import type { UserId, WorkspaceId }            from '../../shared/types/branded.js';
 import { SESSION_COOKIE, SESSION_COOKIE_OPTS }  from './session.constants.js';
 
 export class TotpController {
@@ -251,7 +251,7 @@ export class TotpController {
       const actorUserId = req.session!.userId as UserId;
       const body        = TwoFaEnforcementBodySchema.parse(req.body);
       const result      = await this.totpService.setEnforcement(
-        workspaceId,
+        workspaceId as WorkspaceId,
         actorUserId,
         body.enforceForRoles,
       );

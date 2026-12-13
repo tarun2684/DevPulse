@@ -37,7 +37,7 @@ import type { DatabaseClient }           from '../../shared/db/types.js';
 import type { GdprRepository }           from '../../modules/gdpr/gdpr.repository.js';
 import type { AuditRepository }          from '../../modules/audit/audit.repository.js';
 import type { NotificationEnqueuer }     from '../../modules/notifications/enqueuer.js';
-import type { ObjectStorageAdapter }     from '../../shared/storage/object-storage.adapter.js';
+import type { GdprExportStorageAdapter } from '../../modules/exports/object-storage.interface.js';
 
 export interface GdprExportJobData {
   requestId: string;
@@ -48,7 +48,7 @@ export function createGdprExportWorker(
   gdprRepo:    GdprRepository,
   auditRepo:   AuditRepository,
   notifier:    NotificationEnqueuer,
-  storage:     ObjectStorageAdapter,
+  storage:     GdprExportStorageAdapter,
   connection:  import('ioredis').RedisOptions,
 ): Worker {
   return new Worker<GdprExportJobData>(
@@ -70,7 +70,7 @@ async function runExport(
   gdprRepo:  GdprRepository,
   auditRepo: AuditRepository,
   notifier:  NotificationEnqueuer,
-  storage:   ObjectStorageAdapter,
+  storage:   GdprExportStorageAdapter,
 ): Promise<void> {
   // Fetch the request row (idempotency: skip if already complete)
   const { rows: reqRows } = await db.query<{

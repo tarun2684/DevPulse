@@ -72,9 +72,10 @@ import type {
   ReviewSilo,
   ReviewBottleneck,
 } from './collab-graph.schemas.js';
-import type { BillingPlanResolver }       from '../billing/billing-plan-resolver.js';
+import type { PlanResolver }              from '../../shared/billing/plan-limits.js';
 import type { WorkspaceId, MembershipId } from '../../shared/types/branded.js';
 import { toMembershipId }                 from '../../shared/types/branded.js';
+import { hasCapability }                  from '../billing/plans.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -94,7 +95,7 @@ const MAX_SILOS_RETURNED = 3;
 export interface CollabGraphServiceDeps {
   collabRepo:   CollabGraphRepository;
   consentGuard: ConsentGuard;
-  planResolver: BillingPlanResolver;
+  planResolver: PlanResolver;
   logger: {
     info:  (m: string, ctx?: object) => void;
     warn:  (m: string, ctx?: object) => void;
@@ -124,8 +125,8 @@ export class CollabGraphService {
     from:        string,
     to:          string,
   ): Promise<CollabGraphAnyResponse> {
-    const plan = await this.deps.planResolver.resolveForWorkspace(workspaceId);
-    const collaborationGraph = plan.capabilities.collaborationGraph;
+    const plan = await this.deps.planResolver.resolvePlan(workspaceId);
+    const collaborationGraph = hasCapability(plan, 'collaborationGraph');
 
     if (!collaborationGraph) {
       return this.#buildDensityResponse(workspaceId, from, to);

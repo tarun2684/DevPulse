@@ -48,6 +48,7 @@ function makeGrowthRow(): SubscriptionRow {
     stripe_customer_id:     'cus_test123',
     stripe_subscription_id: 'sub_test123',
     trial_ends_at:          null,
+    trial_used:             false,
     current_period_start:   new Date('2026-07-09T00:00:00Z'),
     current_period_end:     new Date('2026-08-09T00:00:00Z'),
     grace_until:            null,

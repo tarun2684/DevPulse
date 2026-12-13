@@ -111,7 +111,7 @@ export async function listReports(req: Request, res: Response, service: ReportsS
   // RBAC: admin and manager only (PRD §13.1).
   const viewer = (req as unknown as { viewer: ViewerCtx }).viewer;
   if (!viewer || (viewer.role !== 'admin' && viewer.role !== 'manager')) {
-    throw new AppError('FORBIDDEN', { reason: 'admin or manager role required' });
+    throw new AppError('FORBIDDEN_ROLE', { reason: 'admin or manager role required' });
   }
 
   const query = ReportsListQuerySchema.parse(req.query);
@@ -283,7 +283,7 @@ export async function getReportDetail(req: Request, res: Response, service: Repo
   // RBAC: admin and manager only (PRD §13.1).
   const viewer = (req as unknown as { viewer: ViewerCtx }).viewer;
   if (!viewer || (viewer.role !== 'admin' && viewer.role !== 'manager')) {
-    throw new AppError('FORBIDDEN', { reason: 'admin or manager role required' });
+    throw new AppError('FORBIDDEN_ROLE', { reason: 'admin or manager role required' });
   }
 
   const flags = (req as unknown as { workspaceFlags: WorkspaceFlagsCtx }).workspaceFlags;

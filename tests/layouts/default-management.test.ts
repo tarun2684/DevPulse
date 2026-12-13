@@ -46,7 +46,7 @@ function makeService(repoOverrides: Partial<LayoutsRepository> = {}) {
 
   const repo: LayoutsRepository = {
     listByUser:  async () => [row(LYT1, true), row(LYT2, false)],
-    findById:    async (_, id) => id === LYT1 ? row(LYT1, true) : id === LYT2 ? row(LYT2, false) : null,
+    findById:    async (_workspaceId: WorkspaceId, id: string) => id === LYT1 ? row(LYT1, true) : id === LYT2 ? row(LYT2, false) : null,
     insert:      async () => row(LYT1, false),
     update:      async () => row(LYT1, false),
     delete:      async () => LYT1,

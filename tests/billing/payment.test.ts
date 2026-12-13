@@ -98,7 +98,7 @@ function makeWebhookDeps(overrides: Partial<StripeWebhookHandlerDeps> = {}): {
   webhookRepo:  Record<string, Mock>;
   auditLog:     Record<string, Mock>;
   notifQueue:   Record<string, Mock>;
-  db:           Record<string, Mock>;
+  withTransaction: Mock;
 } {
   const billingRepo = {
     find:   vi.fn().mockResolvedValue(null),
@@ -121,17 +121,12 @@ function makeWebhookDeps(overrides: Partial<StripeWebhookHandlerDeps> = {}): {
   const notifQueue = {
     add: vi.fn().mockResolvedValue({ id: 'job-1' }),
   };
-  // Simulate db.transaction() calling the callback with a client
+  // Simulate withTransaction() calling the callback with a client
   const txClient = { query: vi.fn() };
-  const db = {
-    transaction: vi.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
-      return fn(txClient);
-    }),
-    query: vi.fn(),
-  };
+  const withTransaction = vi.fn().mockImplementation(async (fn: (tx: any) => Promise<unknown>) => fn(txClient));
 
   const deps: StripeWebhookHandlerDeps = {
-    db:          db as never,
+    withTransaction,
     billingRepo: billingRepo as never,
     invoiceRepo: invoiceRepo as never,
     webhookRepo: webhookRepo as never,
@@ -141,7 +136,7 @@ function makeWebhookDeps(overrides: Partial<StripeWebhookHandlerDeps> = {}): {
     ...overrides,
   };
 
-  return { deps, billingRepo, invoiceRepo, webhookRepo, auditLog, notifQueue, db };
+  return { deps, billingRepo, invoiceRepo, webhookRepo, auditLog, notifQueue, withTransaction };
 }
 
 function makeStripeClientFake(overrides: Partial<StripeClient> = {}): StripeClient {
@@ -168,16 +163,14 @@ function makeServiceDeps(
   const auditLog = {
     insert: vi.fn().mockResolvedValue(undefined),
   };
-  const db = {
-    transaction: vi.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn({})),
-  };
+  const withTransaction = vi.fn().mockImplementation(async (fn: (tx: any) => Promise<unknown>) => fn({}));
 
   return {
     stripe:         makeStripeClientFake(),
     billingRepo:    billingRepo as never,
     workspacesRepo: workspacesRepo as never,
     auditLog:       auditLog as never,
-    db:             db as never,
+    withTransaction,
     priceIds: {
       starter_monthly: 'price_starter_monthly',
       starter_annual:  'price_starter_annual',

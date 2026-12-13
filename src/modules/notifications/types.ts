@@ -14,6 +14,7 @@
  */
 
 import { z } from 'zod';
+import type { UserId } from '../../shared/types/branded.js';
 
 // ── Notification type enum ────────────────────────────────────────────────────
 
@@ -733,6 +734,22 @@ export interface NotificationRequest {
    * 'ai_narrative' — manager must additionally have ai_narrative_consent.
    */
   managerConsentScope?: 'metrics' | 'ai_narrative';
+}
+
+/**
+ * Workspace-scoped delivery to known users when the caller has user IDs but
+ * not email addresses. The service resolves active memberships and addresses.
+ */
+export interface UserNotificationRequest {
+  workspaceId: string;
+  type:        NotificationType;
+  recipients:  Array<{ userId: UserId }>;
+  payload:     Record<string, unknown>;
+
+  sourceAnomalyId?: string;
+  sourceKudosId?:   string;
+  sourceReportId?:  string;
+  sourceInsightId?: string;
 }
 
 export type AudienceHint =

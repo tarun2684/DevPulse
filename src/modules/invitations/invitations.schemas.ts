@@ -86,7 +86,7 @@ export type AcceptInvitationBody = z.infer<typeof AcceptInvitationBodySchema>;
 export const InvitationResponseSchema = z.object({
   id:           z.string().uuid(),
   workspace_id: z.string().uuid(),
-  email:        z.string().email(),
+  email:        z.string().email().nullable(),
   role:         z.enum(['admin', 'manager', 'developer']),
   status:       z.enum(['pending', 'accepted', 'revoked', 'expired']),
   expires_at:   z.string().datetime(),
@@ -106,12 +106,12 @@ export type InvitationResponse = z.infer<typeof InvitationResponseSchema>;
 export const BulkInviteRowResultSchema = z.discriminatedUnion('ok', [
   z.object({
     ok:    z.literal(true),
-    email: z.string().email(),
+    email: z.string().email().nullable(),
     data:  InvitationResponseSchema,
   }),
   z.object({
     ok:      z.literal(false),
-    email:   z.string().email(),
+    email:   z.string().email().nullable(),
     code:    z.string(),
     message: z.string(),
   }),

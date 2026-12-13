@@ -7,7 +7,7 @@
  * no developer can ever read another developer's transparency data.
  */
 
-import type { DatabaseClient, DatabaseTransaction } from '../../shared/db/types.js';
+import type { DatabaseClient } from '../../shared/db/types.js';
 import type { WorkspaceId, MembershipId }           from '../../shared/types/branded.js';
 
 // ---------------------------------------------------------------------------
@@ -254,7 +254,7 @@ export class TransparencyRepository {
       anomalyId:    string | null;
       body:         string;
     },
-    client: DatabaseClient | DatabaseTransaction = this.db,
+    client: DatabaseClient = this.db,
   ): Promise<FlagNoteRow> {
     const { rows } = await client.query<FlagNoteRow>(
       `INSERT INTO flag_notes (membership_id, insight_id, anomaly_id, body)
@@ -302,7 +302,7 @@ export class TransparencyRepository {
     membershipId:       MembershipId,
     body:               string | null,
     sharedWithManager:  boolean | null,
-    client:             DatabaseClient | DatabaseTransaction = this.db,
+    client:             DatabaseClient = this.db,
   ): Promise<FlagNoteRow | null> {
     const { rows } = await client.query<FlagNoteRow>(
       `UPDATE flag_notes
@@ -327,7 +327,7 @@ export class TransparencyRepository {
   async softDeleteFlagNote(
     noteId:       string,
     membershipId: MembershipId,
-    client:       DatabaseClient | DatabaseTransaction = this.db,
+    client:       DatabaseClient = this.db,
   ): Promise<{ id: string; deleted_at: Date } | null> {
     const { rows } = await client.query<{ id: string; deleted_at: Date }>(
       `UPDATE flag_notes

@@ -17,6 +17,7 @@ export type {
   PutObjectOptions,
   GetSignedUrlOptions,
   DeleteObjectOptions,
+  GdprExportStorageAdapter,
 }                                   from './object-storage.interface.js';
 
 export { createExport, getExport, listExports } from './exports.controller.js';

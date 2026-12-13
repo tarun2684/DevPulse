@@ -211,7 +211,7 @@ class FakeAuditRepository implements Partial<AuditRepository> {
   async insert(event: unknown, _tx: unknown): Promise<void> { this.log.push(event); }
 }
 
-async function withTx<T>(fn: (tx: unknown) => Promise<T>): Promise<T> { return fn({}); }
+async function withTx<T>(fn: (tx: any) => Promise<T>): Promise<T> { return fn({}); }
 
 function makeService(
   projRepo:   FakeProjectsRepository = new FakeProjectsRepository(),
@@ -510,7 +510,7 @@ describe('Error code catalogue — project codes', () => {
   ];
   for (const [code, status] of cases) {
     it(`${code} is ${status}`, () => {
-      expect(new AppError(code as Parameters<typeof AppError>[0]).status).toBe(status);
+      expect(new AppError(code as ConstructorParameters<typeof AppError>[0]).status).toBe(status);
     });
   }
 });

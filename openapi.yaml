@@ -6,10 +6,73 @@ info:
     AI-powered developer team intelligence platform.
     All endpoints are under /api/v1.
     Individual developer data is gated by the consent model — see security notes.
+    Runtime note: auth, workspace administration, project and member
+    management, invitation lifecycle, self-service/admin consent, and
+    anonymous team KPI routes are mounted by the development bootstrap. The
+    workspace-scoped live paths require an authenticated active member;
+    administrative operations also require the admin role. Other operations
+    in this document are contract definitions, not live routes. Scheduled
+    project deletion and personal, project, and leaderboard dashboards remain
+    unavailable. Google SSO returns 501 NOT_IMPLEMENTED.
 
 servers:
   - url: /api/v1
     description: Current version
+
+x-runtime-route-coverage:
+  source: src/app.ts
+  live:
+    - { method: POST, path: /auth/register, access: public }
+    - { method: POST, path: /auth/login, access: public }
+    - { method: POST, path: /auth/logout, access: authenticated }
+    - { method: GET, path: /auth/me, access: authenticated }
+    - { method: PATCH, path: /users/me, access: authenticated }
+    - { method: PATCH, path: /users/me/password, access: authenticated }
+    - { method: POST, path: /workspaces, access: authenticated }
+    - { method: GET, path: /workspaces, access: authenticated }
+    - { method: GET, path: /workspaces/{workspaceId}, access: active workspace member }
+    - { method: PATCH, path: /workspaces/{workspaceId}, access: admin }
+    - { method: PATCH, path: /workspaces/{workspaceId}/flags, access: admin }
+    - { method: POST, path: /workspaces/{workspaceId}/projects, access: admin }
+    - { method: GET, path: /workspaces/{workspaceId}/projects, access: admin or manager }
+    - { method: GET, path: /workspaces/{workspaceId}/projects/{projectId}, access: admin or manager }
+    - { method: PATCH, path: /workspaces/{workspaceId}/projects/{projectId}, access: admin }
+    - { method: POST, path: /workspaces/{workspaceId}/projects/{projectId}/archive, access: admin }
+    - { method: POST, path: /workspaces/{workspaceId}/projects/{projectId}/restore, access: admin }
+    - { method: POST, path: /workspaces/{workspaceId}/projects/{projectId}/members, access: admin }
+    - { method: GET, path: /workspaces/{workspaceId}/projects/{projectId}/members, access: admin or manager }
+    - { method: DELETE, path: /workspaces/{workspaceId}/projects/{projectId}/members/{membershipId}, access: admin }
+    - { method: POST, path: /workspaces/{workspaceId}/projects/{projectId}/repositories, access: admin }
+    - { method: GET, path: /workspaces/{workspaceId}/projects/{projectId}/repositories, access: admin or manager }
+    - { method: DELETE, path: /workspaces/{workspaceId}/projects/{projectId}/repositories/{repositoryId}, access: admin }
+    - { method: GET, path: /workspaces/{workspaceId}/members, access: admin }
+    - { method: GET, path: /workspaces/{workspaceId}/memberships/{membershipId}, access: admin }
+    - { method: PATCH, path: /workspaces/{workspaceId}/memberships/{membershipId}, access: admin }
+    - { method: DELETE, path: /workspaces/{workspaceId}/memberships/{membershipId}, access: admin }
+    - { method: POST, path: /workspaces/{workspaceId}/memberships/{membershipId}/reinvite, access: admin }
+    - { method: POST, path: /workspaces/{workspaceId}/transfer-admin, access: admin with password re-verification }
+    - { method: POST, path: /workspaces/{workspaceId}/memberships/{membershipId}/leave, access: admin or self }
+    - { method: GET, path: /workspaces/{workspaceId}/memberships/{membershipId}/leave, access: admin or self }
+    - { method: DELETE, path: /workspaces/{workspaceId}/leave/{leaveId}, access: admin or creator }
+    - { method: POST, path: /workspaces/{workspaceId}/memberships/{membershipId}/git-identities, access: admin }
+    - { method: GET, path: /workspaces/{workspaceId}/memberships/{membershipId}/git-identities, access: admin }
+    - { method: DELETE, path: /workspaces/{workspaceId}/git-identities/{gitIdentityId}, access: admin }
+    - { method: GET, path: /workspaces/{workspaceId}/consent-states, access: admin }
+    - { method: POST, path: /workspaces/{workspaceId}/memberships/{membershipId}/resend-consent-invitation, access: admin }
+    - { method: GET, path: /workspaces/{workspaceId}/memberships/{membershipId}/consent-audit, access: admin or self }
+    - { method: GET, path: /workspaces/{workspaceId}/memberships/{membershipId}/consent, access: admin or self }
+    - { method: PATCH, path: /workspaces/{workspaceId}/memberships/{membershipId}/consent, access: developer self only }
+    - { method: POST, path: /workspaces/{workspaceId}/invitations, access: admin }
+    - { method: GET, path: /workspaces/{workspaceId}/invitations, access: admin }
+    - { method: DELETE, path: /workspaces/{workspaceId}/invitations/{invitationId}, access: admin }
+    - { method: POST, path: /workspaces/{workspaceId}/invitations/{invitationId}/resend, access: admin }
+    - { method: POST, path: /invitations/{token}/accept, access: public }
+    - { method: GET, path: /workspaces/{workspaceId}/dashboard/team, access: admin or manager }
+    - { method: GET, path: /workspaces/{workspaceId}/dashboard/team/today-pulse, access: admin or manager }
+  unavailable:
+    - { method: DELETE, path: /workspaces/{workspaceId}/projects/{projectId}, reason: no project hard-delete worker }
+    - { method: GET, path: /auth/sso/google/start, reason: returns 501 NOT_IMPLEMENTED }
+    - { method: GET, path: /auth/sso/google/callback, reason: returns 501 NOT_IMPLEMENTED }
 
 # ---------------------------------------------------------------------------
 # Security schemes
@@ -174,6 +237,8 @@ components:
         email:
           type: string
           format: email
+          nullable: true
+          description: Null when workspace name pseudonymisation is enabled.
           example: "alice@acme.com"
         role:
           $ref: "#/components/schemas/Role"
@@ -246,7 +311,7 @@ components:
       required: [ok, email, data]
       properties:
         ok:    { type: boolean, enum: [true] }
-        email: { type: string, format: email }
+        email: { type: string, format: email, nullable: true }
         data:  { $ref: "#/components/schemas/InvitationResponse" }
 
     BulkInviteRowError:
@@ -254,7 +319,7 @@ components:
       required: [ok, email, code, message]
       properties:
         ok:      { type: boolean, enum: [false] }
-        email:   { type: string, format: email }
+        email:   { type: string, format: email, nullable: true }
         code:    { type: string, example: "INVITATION_CONFLICT" }
         message: { type: string, example: "An active invitation already exists for this email." }
 
